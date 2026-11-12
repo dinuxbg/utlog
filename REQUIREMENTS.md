@@ -44,7 +44,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
    - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep and is persisted in the AUX page. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
    - On 'N': the next 32 received chars are the 16-byte node name as HEX, MSB-first (byte 0 first); stored in the AUX page. Send "OK" + CRLF after the 32nd char. Invalid hex is ignored without reply.
    - On 'V': reply is the firmware revision string (from the Makefile FW_REVISION) + CRLF.
-   - On 'M': measure the temperature once (without logging) and send it in decimal degrees C with one decimal (0.5 C resolution), CRLF terminated (e.g. "-5.5\r\n", "21.0\r\n").
+   - On 'M': measure the temperature once (without logging) and send 2 hex chars = one signed char (two's complement) in HALF-DEGREES C, exactly the same representation as the samples in the 'T' reply (e.g. -5.0 C -> "F6", 21.5 C -> "2B"), CRLF terminated. The decimal conversion to degrees C happens in the host tool, keeping the firmware small.
    - On 'S': the next 16 received chars are the 64-bit UNIX epoch UTC as HEX, most significant nibble first (e.g. epoch 0x0102030405060708 -> "0102030405060708"); stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 16th char. Invalid hex is ignored without reply.
 
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
@@ -62,7 +62,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## Host tool
 
- - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T'; CSV gets a `# node: <name>` comment line - the name from 'T' is UTF-8-decoded with invalid bytes replaced by '_' - plus `timestamp,temp_C` rows; the wire protocol stays UTC epoch, but CSV timestamps are reconstructed as epoch + i*interval and rendered in LOCAL time), `--measure` ('M'), `--interval MIN` ('I'), `--name NAME` ('N', 16-byte name as 32 hex), `--firmware-revision` ('V'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
+ - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T'; CSV gets a `# node: <name>` comment line - the name from 'T' is UTF-8-decoded with invalid bytes replaced by '_' - plus `timestamp,temp_C` rows; the wire protocol stays UTC epoch, but CSV timestamps are reconstructed as epoch + i*interval and rendered in LOCAL time), `--measure` ('M'; the reply is a half-degree byte in hex, converted to decimal degC with one decimal on the host), `--interval MIN` ('I'), `--name NAME` ('N', 16-byte name as 32 hex), `--firmware-revision` ('V'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
 
 ## Build
 

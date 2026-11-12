@@ -598,25 +598,16 @@ static void cmd_send_log( void )
 	uart_put_str( "\r\n" );
 }
 
-// 'M' reply: measure once and send the temperature in decimal degrees C
-// with one decimal (half-degree resolution from the table), CRLF
-// terminated (e.g. "-5.5\r\n", "21.0\r\n"). Does not log the sample.
+// 'M' reply: measure once and send the temperature as 2 HEX chars = one
+// signed byte (two's complement) in HALF-DEGREES C - exactly the same
+// representation as the samples in the 'T' log dump (e.g. -5.0 C -> "F6",
+// 21.5 C -> "2B") - CRLF terminated. The host tool converts to decimal
+// degrees C. Does not log the sample.
 static void cmd_measure( void )
 {
 	int half = read_temperature( read_ntc() ); // half-degrees C
-	char buf[10];
-	int i = 0;
-	int whole = half / 2, frac = half % 2; // frac is 0 or -1 for negatives
-	if( half < 0 ) { buf[i++] = '-'; if( frac ) frac = -frac; }
-	if( whole < 0 ) whole = -whole;
-	char digits[4];
-	int nd = 0;
-	do { digits[nd++] = (char)('0' + whole % 10); whole /= 10; } while( whole );
-	while( nd ) buf[i++] = digits[--nd];
-	buf[i++] = '.';
-	buf[i++] = (char)('0' + (frac ? 5 : 0));
-	buf[i++] = '\r'; buf[i++] = '\n'; buf[i] = 0;
-	uart_put_str( buf );
+	uart_put_hex8( (uint8_t)(int8_t)half );
+	uart_put_str( "\r\n" );
 }
 
 // UART command receiver state machine. Each received byte is appended to

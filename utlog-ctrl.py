@@ -12,7 +12,8 @@ Protocol (see REQUIREMENTS.md), all multi-byte values MSB-first hex:
   'R' -> erase log, "OK" + CRLF
   'S' + 16 hex epoch (MSB first) -> "OK" + CRLF
   'I' + 2 hex minutes (1..60)    -> "OK" + CRLF
-  'M' -> decimal degC with one decimal + CRLF
+  'M' -> 2 hex chars = signed char, half-degrees C (same representation
+         as the 'T' samples) + CRLF; printed here as decimal degC
 
 Usage:
   utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
@@ -160,7 +161,12 @@ def main():
         if args.measure:
             send(fd, b"M")
             line = read_line(fd)
-            print(f"temperature: {line.decode() if line else '??'} C")
+            if line is None or len(line) != 2:
+                raise RuntimeError(f"bad 'M' reply: {line!r}")
+            # 2 hex chars = signed char in half-degrees C (same encoding
+            # as the 'T' samples); convert to decimal degrees C here.
+            half = struct.unpack(">b", bytes.fromhex(line.decode("ascii")))[0]
+            print(f"temperature: {half / 2:.1f} C")
 
         if args.firmware_revision:
             send(fd, b"V")
