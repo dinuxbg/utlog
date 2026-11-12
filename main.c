@@ -562,10 +562,20 @@ static int read_temperature(uint32_t r_ntc)
 
 	// Interpolate in ohm domain against ntc_r[]*100 (table stores R in
 	// 100-ohm units) to avoid quantization. Result in half-degrees C.
+	// The table spans -65..+65 C, i.e. -130..+130 half-degrees, wider
+	// than the -127..127 storage range, so the out-of-table returns
+	// must be clamped too (else -130 stores as 0x7D = +62.5 C on the
+	// host: sign flip).
 	uint32_t ru = r_ntc;
-	if (ru >= (uint32_t)ntc_r[0] * 100u) return ntc_t[0] * 2;
-	if (ru <= (uint32_t)ntc_r[NTC_TABLE_LEN - 1] * 100u)
-		return ntc_t[NTC_TABLE_LEN - 1] * 2;
+	int h;
+	if (ru >= (uint32_t)ntc_r[0] * 100u) {
+		h = ntc_t[0] * 2;
+		return h < -127 ? -127 : h;
+	}
+	if (ru <= (uint32_t)ntc_r[NTC_TABLE_LEN - 1] * 100u) {
+		h = ntc_t[NTC_TABLE_LEN - 1] * 2;
+		return h > 127 ? 127 : h;
+	}
 
 	// Find i with ntc_r[i]*100 >= ru > ntc_r[i+1]*100
 	int i = 0;
@@ -576,8 +586,8 @@ static int read_temperature(uint32_t r_ntc)
 	// h[k] = 2*ntc_t[k] (half-deg C), r[k] = 100*ntc_r[k] (ohms).
 	int32_t dr = (int32_t)ntc_r[i] * 100 - (int32_t)ntc_r[i + 1] * 100;
 	int32_t dh = (int32_t)ntc_t[i + 1] * 2 - (int32_t)ntc_t[i] * 2;
-	int32_t h = (int32_t)ntc_t[i] * 2 +
-		    dh * ((int32_t)ntc_r[i] * 100 - (int32_t)ru) / dr;
+	h = (int32_t)ntc_t[i] * 2 +
+	    dh * ((int32_t)ntc_r[i] * 100 - (int32_t)ru) / dr;
 
 	if (h < -127) h = -127;
 	if (h > 127) h = 127;
