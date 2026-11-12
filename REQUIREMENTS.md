@@ -39,7 +39,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
  - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1. The USART1 pin mux is applied only after the boot LED blink: PD5 doubles as the programming pin, so it stays an undriven pull-up input for the blink window after reset.
  - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF. All multi-byte values (command args and reply fields) are HEX with the MOST SIGNIFICANT nibble first.
-   - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX; then 4 hex chars = total number of samples (16-bit, e.g. count 0x0123 -> "0123"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first, in HALF-DEGREES C (e.g. -5.0 C -> "F6", 21.5 C -> "2B"). The one's-complement encoding used in flash is internal only; the host always sees plain signed half-degree bytes. Example: epoch=0x0102030405060708, count=3, samples 20.0, 21.5, -5.0 C -> "0102030405060708" + "0003" + "28" + "2B" + "F6" + CRLF.
+   - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX (timestamp of the FIRST sample; sample i is at epoch + i*interval); then 2 hex chars = current sample interval in minutes; then 4 hex chars = total number of samples (16-bit, e.g. count 0x0123 -> "0123"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first, in HALF-DEGREES C (e.g. -5.0 C -> "F6", 21.5 C -> "2B"). The one's-complement encoding used in flash is internal only; the host always sees plain signed half-degree bytes. Example: epoch=0x0102030405060708, interval=10, count=3, samples 20.0, 21.5, -5.0 C -> "0102030405060708" + "0A" + "0003" + "28" + "2B" + "F6" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
    - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
    - On 'M': measure the temperature once (without logging) and send it in decimal degrees C with one decimal (0.5 C resolution), CRLF terminated (e.g. "-5.5\r\n", "21.0\r\n").
@@ -56,6 +56,10 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
  - PC1 (after the boot blinks) is a pull-up input, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges as an EVENT (EXTI->EVENR, wakes WFE). The main loop reads the PC1 level itself to decide between UART-spin mode (pin low, host connected) and logging+sleep (pin high). The main loop reads the PC1 level directly: PC1 low (host pulling low while connected) = spin on UART only, no delay, no logging, stay at 48 MHz (UART baud is only correct at the full-speed clock); PC1 high = log one sample and sleep in the low-power clock.
  - PC2 is driven low during sleep to avoid leaking current through the dividers.
  - To reach the lowest standby current (~10 uA): use the pin config above, ADC/USART clocks off, and no WCH-Link connected while measuring (an attached programmer holds the rail at ~1.2 mA). The debug option byte is deliberately left enabled so the chip stays reprogrammable via SWD after reset.
+
+## Host tool
+
+ - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T', saves `timestamp,temp_C` with timestamps reconstructed as epoch + i*interval), `--measure` ('M'), `--interval MIN` ('I'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
 
 ## Build
 

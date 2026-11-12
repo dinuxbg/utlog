@@ -489,18 +489,21 @@ static void uart_put_hex64( uint64_t v )
 }
 
 // 'T' reply, CRLF terminated, all multi-byte values as HEX MSB-first:
-//   16 hex chars = 64-bit UNIX epoch from AUX
+//   16 hex chars = 64-bit UNIX epoch from AUX (time of the FIRST sample;
+//                  timestamps of later samples = epoch + i*interval)
+//   2 hex chars  = sample interval in minutes (current setting)
 //   4 hex chars  = sample count (16-bit)
 //   then 2 hex chars per sample, oldest first, as SIGNED CHAR (two's
-//   complement) in hex, e.g. -5 C -> "FB"; the host never sees the
-//   internal one's-complement storage encoding. Flushed samples are
-//   decoded from flash, the not yet flushed tail
+//   complement) in hex, in HALF-DEGREES C (e.g. -5.0 C -> "F6"); the host
+//   never sees the internal one's-complement storage encoding. Flushed
+//   samples are decoded from flash, the not yet flushed tail
 //   (sample_count % FLASH_PAGE_SIZE bytes) from page_buf.
 static void cmd_send_log( void )
 {
 	uint16_t flushed = sample_count - (sample_count % FLASH_PAGE_SIZE);
 
 	uart_put_hex64( aux_read_epoch() );           // epoch, MSB-first hex
+	uart_put_hex8( log_interval_minutes );        // interval in minutes
 	uart_put_hex16( sample_count );               // count, MSB-first hex
 	for( uint16_t i = 0; i < flushed; i++ )
 	{

@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""utlog-ctrl.py - host control tool for the CH32V003 utlog firmware.
+
+Standard library only (serial port via pyserial is NOT stdlib, so this
+tool talks to the firmware through a /dev/ttyUSB* device using plain
+os.open/read/write, 8N1 at 115200 - the firmware has a fixed baud rate).
+
+Protocol (see REQUIREMENTS.md), all multi-byte values MSB-first hex:
+  host holds the WAKEUP pin (PC1) low while connected.
+  'T' -> 16 hex epoch + 2 hex interval(min) + 4 hex count + 2 hex per
+         sample (signed char, half-degrees C) + CRLF
+  'R' -> erase log, "OK" + CRLF
+  'S' + 16 hex epoch (MSB first) -> "OK" + CRLF
+  'I' + 2 hex minutes (1..60)    -> "OK" + CRLF
+  'M' -> decimal degC with one decimal + CRLF
+
+Usage:
+  utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
+                [--measure] [--interval MIN]
+"""
+
+import argparse
+import os
+import struct
+import sys
+import time
+import datetime
+
+BAUD = 115200  # fixed in firmware (48 MHz / UART_BRR)
+
+
+def open_port(path):
+    # Raw 8N1, no flow control. pyserial would be nicer but is not stdlib;
+    # termios is stdlib on Linux/macOS.
+    import termios
+    fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    attrs = termios.tcgetattr(fd)
+    # iflag: no input processing; oflag: no output processing; lflag: raw
+    attrs[0] = 0
+    attrs[1] = 0
+    attrs[3] = 0
+    # cflag: 8N1, enable receiver, ignore modem lines, raw speed via cfsetispeed
+    attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+    attrs[4] = BAUD  # ispeed
+    attrs[5] = BAUD  # ospeed (B115200 constant works as index on Linux)
+    termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    return fd
+
+
+def read_byte(fd, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            b = os.read(fd, 1)
+            if b:
+                return b[0]
+        except BlockingIOError:
+            time.sleep(0.005)
+    return None
+
+
+def read_line(fd, timeout=5.0):
+    """Read until CRLF; returns the line without CRLF, or None on timeout."""
+    buf = bytearray()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            b = os.read(fd, 64)
+            if b:
+                buf += b
+                if buf.endswith(b"\r\n"):
+                    return bytes(buf[:-2])
+        except BlockingIOError:
+            time.sleep(0.005)
+    return bytes(buf) if buf else None
+
+
+def send(fd, data: bytes):
+    os.write(fd, data)
+
+
+def cmd_simple(fd, c: str, expect_ok=True):
+    send(fd, c.encode())
+    line = read_line(fd)
+    if line is None:
+        raise RuntimeError(f"no reply to {c!r}")
+    if expect_ok and line != b"OK":
+        raise RuntimeError(f"reply to {c!r}: {line!r} (expected OK)")
+    return line
+
+
+def cmd_fetch(fd):
+    """Send 'T', parse the log dump. Returns (epoch, interval_min, samples)."""
+    send(fd, b"T")
+    line = read_line(fd, timeout=30.0)
+    if line is None or len(line) < 22:
+        raise RuntimeError(f"bad 'T' reply: {line!r}")
+    s = line.decode("ascii")
+    epoch = int(s[0:16], 16)
+    interval = int(s[16:18], 16)
+    count = int(s[18:22], 16)
+    hex_samples = s[22:]
+    if len(hex_samples) != 2 * count:
+        raise RuntimeError(f"count {count} but {len(hex_samples)//2} sample bytes")
+    samples = [struct.unpack(">b", bytes.fromhex(hex_samples[2*i:2*i+2]))[0]
+               for i in range(count)]  # signed char, half-degrees C
+    return epoch, interval, samples
+
+
+def main():
+    ap = argparse.ArgumentParser(description="utlog host control tool")
+    ap.add_argument("--port", default="/dev/ttyUSB0", help="serial port (default /dev/ttyUSB0)")
+    ap.add_argument("--reset", action="store_true", help="send 'R' (erase log)")
+    ap.add_argument("--set-time", action="store_true",
+                    help="send 'S' with current UTC UNIX epoch")
+    ap.add_argument("--fetch", metavar="OUT.csv",
+                    help="send 'T' and save samples to CSV (timestamp,temp_C)")
+    ap.add_argument("--measure", action="store_true", help="send 'M', print temperature")
+    ap.add_argument("--interval", type=int, metavar="MIN",
+                    help="send 'I' with interval in minutes (1..60)")
+    args = ap.parse_args()
+
+    if not any([args.reset, args.set_time, args.fetch, args.measure, args.interval]):
+        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval")
+
+    fd = open_port(args.port)
+    try:
+        if args.reset:
+            cmd_simple(fd, "R")
+            print("log erased (OK)")
+
+        if args.set_time:
+            now = int(time.time())
+            cmd_simple(fd, "S" + f"{now:016X}")
+            print(f"time set to {now} ({datetime.datetime.fromtimestamp(now, datetime.timezone.utc)} UTC)")
+
+        if args.interval is not None:
+            if not 1 <= args.interval <= 60:
+                ap.error("interval must be 1..60 minutes")
+            cmd_simple(fd, "I" + f"{args.interval:02X}")
+            print(f"interval set to {args.interval} min (OK)")
+
+        if args.measure:
+            send(fd, b"M")
+            line = read_line(fd)
+            print(f"temperature: {line.decode() if line else '??'} C")
+
+        if args.fetch:
+            epoch, interval, samples = cmd_fetch(fd)
+            base = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
+            with open(args.fetch, "w", newline="") as f:
+                f.write("timestamp,temp_C\n")
+                for i, h in enumerate(samples):
+                    ts = base + datetime.timedelta(minutes=interval * i)
+                    f.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')},{h/2:.1f}\n")
+            print(f"wrote {len(samples)} samples to {args.fetch} "
+                  f"(epoch {epoch} = {base}, interval {interval} min)")
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()

@@ -5,3 +5,4 @@ tools/gen_ntc_table
 *.lst
 *.map
 ntc_table.h
+__pycache__
