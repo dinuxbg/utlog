@@ -5,6 +5,19 @@
 #include <string.h>
 #include "ntc_table.h"
 
+// The CH32V002/CH32V00x header (ch32x00xhw.h) names the AWU bits differently
+// than the CH32V003 one (ch32v003hw.h); provide the V003 names when building
+// for V002 so the code below is target-independent. AWUEN is AWUCSR bit 1 on
+// both (ch32fun's V002 standby_autowake example uses (1 << 1)).
+#if defined(CH32V002) || defined(CH32V00x)
+#ifndef PWR_AWUCSR_AWUEN
+#define PWR_AWUCSR_AWUEN ((uint32_t)0x00000002)
+#endif
+#ifndef PWR_AWUPSC_61440
+#define PWR_AWUPSC_61440 PWR_AWU_Prescaler_61440
+#endif
+#endif
+
 // Firmware revision.
 #ifndef FW_REVISION
 #define FW_REVISION "devel"
@@ -23,17 +36,23 @@
 
 // Flash layout: code is limited to the lower 4 KB by utlog.ld; the upper
 // 12 KB is the log area.
-//   AUX_BASE (0x08001000, first 64 B page): struct aux_info (see below)
+//   AUX_BASE (0x08001000, first flash page): struct aux_info (see below)
 //   LOG_BASE..0x08003FFF: samples, oldest first, one byte each
-// Samples are buffered in RAM and whole 64-byte flash pages are written
-// in bulk (the V003 erases/programs in 64-byte pages).
+// Samples are buffered in RAM and whole flash pages are written
+// in bulk (erases/programs in whole flash pages, see FLASH_PAGE_SIZE).
 //
 // Sample encoding: 8-bit ONE'S COMPLEMENT of the temperature in
 // HALF-DEGREES Celsius (2x degC): range -63.5..+63.5 C, 0.5 C resolution.
 // The erased-flash value 0xFF ("negative zero") is the empty marker.
 //   t >= 0  -> byte = t          (0x00..0x7F)
 //   t < 0   -> byte = 255 + t    (0x80..0xFE); 0xFF = empty/invalid
+// Flash page size: 64 B on CH32V003, 256 B on CH32V002/CH32V00x (FTER/FTPG
+// fast page ops; see the respective RM flash chapters).
+#if defined(CH32V002) || defined(CH32V00x)
+#define FLASH_PAGE_SIZE 256u
+#else
 #define FLASH_PAGE_SIZE 64u
+#endif
 #define AUX_BASE 0x08001000u
 #define LOG_BASE (AUX_BASE + FLASH_PAGE_SIZE)
 #define DATA_FLASH_SIZE                                                        \
@@ -105,7 +124,6 @@ static void flash_write_page(uint32_t addr, const uint8_t *buf)
 {
 	FLASH->CTLR = CR_PAGE_PG;
 	FLASH->CTLR = CR_BUF_RST | CR_PAGE_PG;
-	FLASH->ADDR = addr;
 	flash_wait();
 	uint32_t *dst = (uint32_t *)addr; // page-aligned flash address
 	for (int i = 0; i < (int)(FLASH_PAGE_SIZE / sizeof(uint32_t)); i++) {
@@ -118,6 +136,8 @@ static void flash_write_page(uint32_t addr, const uint8_t *buf)
 		FLASH->CTLR = CR_PAGE_PG | CR_BUF_LOAD;
 		flash_wait();
 	}
+	// RM flow: load the whole page buffer first, then ADDR, then STRT
+	FLASH->ADDR = addr;
 	FLASH->CTLR = CR_PAGE_PG | CR_STRT_Set; // commit page
 	flash_wait();
 	FLASH->CTLR &= ~CR_PAGE_PG;
@@ -149,7 +169,7 @@ static void log_write_sample(int t)
 #define LSI_CAL_MIN_HZ 90000u  // valid range for the 'C' calibration
 #define LSI_CAL_MAX_HZ 165000u // (datasheet 100..150 kHz + margin)
 
-// AUX page (64 B) layout: struct aux_info, rest 0xFF (erased).
+// AUX page (one flash page) layout: struct aux_info, rest 0xFF (erased).
 // The whole struct is cached in SRAM as aux_cached; fields are accessed
 // directly (aux_cached.start_timestamp, aux_cached.name).
 #define AUX_NAME_LEN 32
@@ -163,7 +183,7 @@ struct aux_info {
 };
 // The AUX struct is written as one flash page, so it must fit in it.
 _Static_assert(sizeof(struct aux_info) <= FLASH_PAGE_SIZE,
-	       "aux_info must fit in one 64-byte flash page");
+	       "aux_info must fit in one flash page");
 static struct aux_info aux_cached; // zeroed = unset
 
 #define DEFAULT_INTERVAL_MIN 10
