@@ -210,23 +210,12 @@ static inline int lowpower_mode_enabled( void )
 	return funDigitalRead( PIN_LED ) != 0;
 }
 
-// Measure the actual LSI frequency relative to the (factory-calibrated,
-// PLL-locked) HSI while awake: run the AWU counter with prescaler off
-// (64 LSI cycles per event) for a few events and count SysTick ticks
-// (HCLK/8 = 6 MHz, known) in between. Returns measured LSI frequency in Hz.
-// LSI is only connected to the PWR/AWU counter internally, so this AWU
-// cross-count against SysTick is the available measurement.
+// Nominal LSI frequency for the AWU sleep windows; no on-device
+// calibration (the AWU only counts at the real LSI in standby, so there
+// is no usable awake tap). Intervals carry the LSI's real error (measured
+// ~7% long on one board); accumulated drift is corrected host-side by
+// utlog-ctrl.py --interpolate-time.
 #define LSI_NOMINAL_HZ   128000u
-
-// Optional boot-time LSI calibration, DISABLED by default: when enabled,
-// the real LSI frequency (datasheet spread 100..150 kHz) is measured by
-// cross-counting AWU events against SysTick (lsi_measure_hz below) and
-// the AWU sleep windows are compensated for it; when disabled, the
-// nominal 128 kHz is assumed. Costs ~236 B of flash. Enable with
-// LSI_CALIBRATE=1 (funconfig.h or -DLSI_CALIBRATE=1 on the make line).
-#ifndef LSI_CALIBRATE
-#define LSI_CALIBRATE 0
-#endif
 
 // Elapsed SysTick ticks since t0. funSysTick32() is SysTick->CNT, a
 // free-running 32-bit DOWN-counter (cf. funSysTick64 in ch32fun.c), so
@@ -240,95 +229,6 @@ static uint32_t systick_elapsed( uint32_t t0 )
 static void standby_sleep_once( void );
 static void clock_restore_after_standby( void );
 
-#if LSI_CALIBRATE
-// Measure LSI against the (factory-calibrated, PLL-locked) HSI while
-// fully AWAKE: the AWU counter is in the always-on LSI domain, so with
-// prescaler off and AWUWR=LSI_CAL_AWUWR it pulses EXTI line 9 every
-// (AWUWR+1) LSI cycles even while awake. Sync to the first event, then
-// count LSI_CAL_EVENTS full periods (512 LSI cycles total) against
-// SysTick ticks (HCLK/8, known, runs continuously while awake).
-// NOTE: do NOT measure across standby entries - in standby only LSI and
-// IWDG run, so SysTick stops and the windows cannot be timed.
-// The whole measurement is bounded to ~10 ms: if the AWU does not fire
-// while awake, fall back to the nominal frequency. Returns LSI in Hz.
-#define LSI_CAL_EVENTS   8u     // AWU events measured
-#define LSI_CAL_AWUWR    63u    // 64 LSI cycles per event
-#define LSI_CAL_TIMEOUT_MS 10u  // total bailout budget (SysTick ticks)
-#define LSI_CAL_SPIN_MAX 500000u // per-event spin guard (~10 ms at 48 MHz),
-	                            // works even if SysTick is stopped
-
-static uint32_t lsi_measure_hz( void )
-{
-	uint32_t sys_hz = FUNCONF_SYSTEM_CORE_CLOCK / 8; // SysTick @ HCLK/8
-
-	// AWU prescaler off; window AWUWR -> event every (AWUWR+1) LSI cycles.
-	// AWUPSC/AWUWR writes only stick with AWUEN=0: toggle it around them.
-	PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
-	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_OFF0;
-	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | LSI_CAL_AWUWR;
-	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
-
-	uint32_t timeout = LSI_CAL_TIMEOUT_MS * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u);
-	uint32_t dt_ticks = 0;
-	uint32_t events = 0;
-	do {
-		// Sync to the first AWU event first: the counter auto-reloads on
-		// each event, so events are exactly (AWUWR+1) LSI cycles apart.
-		// Starting the clock AT an event avoids the half-period phase
-		// error of a naive clear-and-wait loop (which under-measures dt
-		// and over-estimates LSI).
-		uint32_t tsync = funSysTick32();
-		uint32_t spin = 0;
-		EXTI->INTFR = EXTI_Line9;
-		while( !(EXTI->INTFR & EXTI_Line9) && spin++ < LSI_CAL_SPIN_MAX &&
-		       systick_elapsed( tsync ) < timeout )
-			; // wait for the first AWU event
-		if( !(EXTI->INTFR & EXTI_Line9) || !lowpower_mode_enabled() )
-			break; // AWU not firing while awake, or host pulled PC1 low
-		uint32_t t0 = funSysTick32(); // clock starts at an event
-		while( events < LSI_CAL_EVENTS && lowpower_mode_enabled() &&
-		       systick_elapsed( t0 ) < timeout )
-		{
-			EXTI->INTFR = EXTI_Line9; // clear pending
-			spin = 0;
-			while( !(EXTI->INTFR & EXTI_Line9) && spin++ < LSI_CAL_SPIN_MAX &&
-			       systick_elapsed( t0 ) < timeout )
-				; // wait for the next AWU event (one full period away)
-			if( EXTI->INTFR & EXTI_Line9 )
-				events++;
-			else
-				break; // AWU stuck: bail out
-		}
-		dt_ticks = systick_elapsed( t0 );
-	} while(0);
-
-	// Restore the sleep-time prescaler/window (again with AWUEN=0 so the
-	// writes stick), then leave AWUEN set: sleep_lowpower() relies on the
-	// AWU for the timed standby wake.
-	PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
-	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
-	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
-	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
-
-	if( events < LSI_CAL_EVENTS || dt_ticks == 0 )
-		return LSI_NOMINAL_HZ; // AWU not firing while awake: no measurement
-	// LSI cycles elapsed = LSI_CAL_EVENTS * (LSI_CAL_AWUWR+1) = 512;
-	// seconds elapsed = dt_ticks / sys_hz. 32-bit is enough:
-	// 512 * 6000000 = 3.072e9 < 2^32, no __udivdi3.
-	uint32_t lsi_hz = (LSI_CAL_EVENTS * (LSI_CAL_AWUWR + 1u)) * sys_hz / dt_ticks;
-	// sanity: datasheet says 100..150 kHz; margin for temperature drift
-	if( lsi_hz < 90000 || lsi_hz > 165000 )
-		return LSI_NOMINAL_HZ;
-	return lsi_hz;
-}
-#endif // LSI_CALIBRATE
-
-// LSI frequency used for sleep windows: the latest awake AWU cross-count
-// (re-measured at every standby wakeup to track RC-oscillator drift with
-// temperature/voltage), or nominal 128 kHz when LSI_CALIBRATE=0.
-// Known limitation: the awake AWUPSC=0 tap reads systematically ~10% high
-// vs the PSC=61440 tap effective in standby, so intervals run ~10% long.
-static uint32_t lsi_awake_hz = LSI_NOMINAL_HZ;
 
 // Sleep the configured interval minutes in standby (LSI/AWU clocked).
 // One standby entry covers at most 64 AWU counts (AWUWR is 6-bit), so
@@ -341,7 +241,7 @@ static void sleep_lowpower( void )
 {
 	// 60 min max: 3600 * 150000 = 5.4e8 < 2^32, 32-bit is enough.
 	uint32_t remaining = ((uint32_t)aux_cached.interval_minutes * 60u *
-	                      lsi_awake_hz) / 61440u; // AWU counts (LSI/61440)
+	                      LSI_NOMINAL_HZ) / 61440u; // AWU counts (LSI/61440)
 	while( remaining && lowpower_mode_enabled() )
 	{
 		uint32_t w = remaining - 1;
@@ -363,16 +263,16 @@ static void standby_init( void )
 {
 	RCC->APB1PCENR |= RCC_APB1Periph_PWR;
 
-	// Enable LSI and wait for it to stabilize, bounded to ~100 ms: a dead
-	// LSI must not hang the boot (SysTick @ HCLK/8, wrap-safe elapsed).
+	// Enable LSI and wait for it to stabilize, bounded to ~1 s (datasheet
+	// startup is 80 us typ, but allow a slow VDD ramp on a fresh board):
+	// a dead LSI must not hang the boot (SysTick @ HCLK/8, wrap-safe).
 	RCC->RSTSCKR |= RCC_LSION;
 	uint32_t lsi_t0 = funSysTick32();
 	while( (RCC->RSTSCKR & RCC_LSIRDY) == 0 )
 	{
-		if( systick_elapsed( lsi_t0 ) > 100u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
-			break; // LSI failed to start: continue, AWU simply never fires
+		if( systick_elapsed( lsi_t0 ) > 1000u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
+			break; // LSI failed to start
 	}
-
 	// AWU event on EXTI line 9, falling edge (the AWU pulses it)
 	EXTI->EVENR |= EXTI_Line9;
 	EXTI->FTENR |= EXTI_Line9;
@@ -866,14 +766,13 @@ int main()
 	led_boot_blink();
 	uart_pinmux(); // after the blink: PD5 was the programming pin at reset
 	init_exti_wakeup();
-	standby_init(); // LSI + AWU + standby wake sources
+
+	// LSI + AWU + standby wake sources (timed standby wakeups via AWU).
+	standby_init();
 
 	// SystemInit() no longer sets up the USART (no *PRINTF backend
 	// enabled), so configure it ourselves: 115200 8N1, TX+RX.
 	uart_init();
-
-	// LSI is (re-)measured while awake on every standby wakeup in the main
-	// loop below; at boot lsi_awake_hz stays at the nominal/AUX value.
 
 	flash_unlock();
 	log_init();
@@ -890,14 +789,8 @@ int main()
 			continue;
 		}
 
-#if LSI_CALIBRATE
-		// Re-measure LSI while awake at every wakeup: LSI is an RC
-		// oscillator and drifts with temperature/voltage; ~3.5 ms awake
-		// per interval is negligible energy. Skipped while the host is
-		// connected (PC1 low branch above).
-		lsi_awake_hz = lsi_measure_hz();
-#endif
 		log_write_sample( read_temperature( read_ntc() ) );
 		sleep_lowpower(); // standby sleep for the configured interval
 	}
 }
+

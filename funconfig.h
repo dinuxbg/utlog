@@ -22,9 +22,4 @@
 // of the 4 KB code region. On a fatal fault the MCU just spins.
 #define FUNCONF_DEBUG_HARDFAULT       0
 
-// Boot-time LSI calibration: measure the real LSI frequency (100..150 kHz)
-// against HSI and compensate the AWU sleep windows for it. Costs ~260 B
-// of flash. Enabled for testing; set to 0 to fall back to nominal 128 kHz.
-#define LSI_CALIBRATE                 1
-
 #endif
