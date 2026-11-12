@@ -15,6 +15,58 @@
 // Divider: R_FIXED from PC2 to PC4, NTC from PC4 to GND (REQUIREMENTS.md)
 #define R_FIXED_OHM   10000UL
 
+// SysTick runs at HCLK/8 = 6 MHz (FUNCONF_SYSTICK_USE_HCLK = 0), so
+// 1 ms = 6000 ticks. Used to re-arm the wake-up timer before sleeping.
+#define SYSTICK_HZ    (FUNCONF_SYSTEM_CORE_CLOCK / 8)
+#define MS_TO_TICKS(ms) ((uint32_t)(ms) * (SYSTICK_HZ / 1000))
+
+// Step 7: switch SYSCLK to the low-power configuration while the main
+// loop sleeps. On the CH32V003 LSI cannot be SYSCLK, so this means PLL
+// off + HSI selected; SysTick is re-armed so it wakes us via WFI.
+// Step 8 will gate this on the PC1 button (allow_lowpower_sleep flag).
+static volatile int allow_lowpower_sleep = 1;
+
+static void clock_enter_lowpower( void )
+{
+	// Re-arm SysTick compare so the next tick wakes us from WFI.
+	// SysTick IRQ (12) lives in PFIC->IENR[0] bit 12.
+	SysTick->CMP  = SysTick->CNT + MS_TO_TICKS( 1000 ); // 1 s wake
+	SysTick->SR   = 0;                                  // clear CNTIF
+	SysTick->CTLR |= SYSTICK_CTLR_STIE;
+	PFIC->IENR[0]  = 1u << 12;                          // enable SysTick IRQ
+
+	RCC->CFGR0 = (RCC->CFGR0 & ~RCC_SW) | RCC_SW_HSI;   // SYSCLK = HSI
+	while( (RCC->CFGR0 & RCC_SWS) != RCC_SWS_HSI );
+	RCC->CTLR &= ~RCC_PLLON;                            // PLL off
+}
+
+// Restore the 48 MHz PLL clock after wake.
+static void clock_exit_lowpower( void )
+{
+	RCC->CTLR |= RCC_PLLON;
+	while( (RCC->CTLR & RCC_PLLRDY) == 0 );
+	RCC->CFGR0 = (RCC->CFGR0 & ~RCC_SW) | RCC_SW_PLL;
+	while( (RCC->CFGR0 & RCC_SWS) != RCC_SWS_PLL );
+}
+
+// Sleep ~1 s in low-power clock if allowed, then restore full speed.
+static void sleep_lowpower( void )
+{
+	if( !allow_lowpower_sleep )
+	{
+		Delay_Ms( 1000 ); // button held: stay at full speed
+		return;
+	}
+	clock_enter_lowpower();
+	__WFI(); // wake on SysTick tick
+	clock_exit_lowpower();
+}
+
+void SysTick_Handler( void )
+{
+	SysTick->SR = 0; // clear CNTIF; main loop re-arms CMP
+}
+
 static void pinmux_init( void )
 {
 	// USART1 TX: alternate-function push-pull, RX: input with pull-up
@@ -139,6 +191,6 @@ int main()
 		uint32_t r_ntc = read_ntc();
 		int temp = read_temperature( r_ntc );
 		printf( "R_NTC = 0x%lx ohm, T = %d C\r\n", r_ntc, temp );
-		Delay_Ms( 1000 );
+		sleep_lowpower(); // step 7: ~1 s sleep in low-power clock
 	}
 }
