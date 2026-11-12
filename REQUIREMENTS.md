@@ -28,7 +28,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 ## Flash Memory Map
 
  - CH32V003 has 16 KB flash at 0x08000000. The firmware code is limited to the lower 4 KB by a project-local linker script (utlog.ld, forked from ch32fun's ch32fun.ld); the upper 12 KB, 0x08001000..0x08003FFF (DATA_FLASH_SIZE = 12288), is the log and is never linked into.
- - 0x08001000 (AUX_BASE, first 64-byte page): auxiliary page. Bytes 0..7 = 64-bit UNIX epoch UTC, little-endian, set only by the 'S' command (rare, so no wear concern); the rest of the page stays erased (0xFF). Read back at boot; 0xFF.. = never set.
+ - 0x08001000 (AUX_BASE, first 64-byte page): auxiliary page. Bytes 0..7 = 64-bit UNIX epoch UTC, little-endian (set by 'S'); bytes 8..23 = 16-byte node name (set by 'N'); the rest stays erased (0xFF). Written only on 'S'/'N' (rare, so no wear concern). Read back at boot; 0xFF.. = never set.
  - 0x08001040..0x08003FFF (LOG_BASE, LOG_SIZE = 12224 bytes): samples, one byte each, oldest first.
  - Encoding: 8-bit ONE'S COMPLEMENT of the temperature in HALF-DEGREES Celsius (2x degC): range -63.5..+63.5 C with 0.5 C resolution. Erased value 0xFF ("negative zero") is the empty marker. t >= 0 stored as t (0x00..0x7F), t < 0 stored as 255+t (0x80..0xFE); valid range -127..127 half-deg.
  - The V003 erases/programs flash in 64-byte pages (FLASH_PAGE_SIZE). Samples are buffered in a 64-byte RAM buffer and written in bulk: one whole page per flash_write_page(), no erase on write (each data page is programmed exactly once; erased state comes from log_reset() or factory). The page fill level is derived as sample_count % FLASH_PAGE_SIZE, not stored.
@@ -42,6 +42,8 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
    - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX (timestamp of the FIRST sample; sample i is at epoch + i*interval); then 2 hex chars = current sample interval in minutes; then 4 hex chars = total number of samples (16-bit, e.g. count 0x0123 -> "0123"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first, in HALF-DEGREES C (e.g. -5.0 C -> "F6", 21.5 C -> "2B"). The one's-complement encoding used in flash is internal only; the host always sees plain signed half-degree bytes. Example: epoch=0x0102030405060708, interval=10, count=3, samples 20.0, 21.5, -5.0 C -> "0102030405060708" + "0A" + "0003" + "28" + "2B" + "F6" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
    - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
+   - On 'N': the next 32 received chars are the 16-byte node name as HEX, MSB-first (byte 0 first); stored in the AUX page. Send "OK" + CRLF after the 32nd char. Invalid hex is ignored without reply.
+   - On 'V': reply is the firmware revision string (from the Makefile FW_REVISION) + CRLF.
    - On 'M': measure the temperature once (without logging) and send it in decimal degrees C with one decimal (0.5 C resolution), CRLF terminated (e.g. "-5.5\r\n", "21.0\r\n").
    - On 'S': the next 16 received chars are the 64-bit UNIX epoch UTC as HEX, most significant nibble first (e.g. epoch 0x0102030405060708 -> "0102030405060708"); stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 16th char. Invalid hex is ignored without reply.
 
@@ -59,7 +61,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## Host tool
 
- - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T', saves `timestamp,temp_C` with timestamps reconstructed as epoch + i*interval), `--measure` ('M'), `--interval MIN` ('I'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
+ - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T', saves `timestamp,temp_C` with timestamps reconstructed as epoch + i*interval), `--measure` ('M'), `--interval MIN` ('I'), `--name NAME` ('N', 16-byte name as 32 hex), `--firmware-revision` ('V'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
 
 ## Build
 

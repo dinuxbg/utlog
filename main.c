@@ -127,13 +127,22 @@ static void log_write_sample( int t )
 }
 
 // Write the aux page: 64-bit LE UNIX epoch in bytes 0..7, rest 0xFF.
-static void aux_write( uint64_t epoch )
+// AUX page layout (64 B): bytes 0..7 = 64-bit UNIX epoch LE,
+// bytes 8..23 = 16-byte node name, rest 0xFF (erased).
+#define AUX_NAME_OFF 8
+#define AUX_NAME_LEN 16
+
+static uint8_t node_name[AUX_NAME_LEN]; // zero-filled = unset
+
+static void aux_write( uint64_t epoch, const uint8_t *name )
 {
 	uint8_t buf[FLASH_PAGE_SIZE];
 	for( int i = 0; i < FLASH_PAGE_SIZE; i++ )
 		buf[i] = 0xFF;
 	for( int i = 0; i < 8; i++ )
 		buf[i] = (uint8_t)(epoch >> (8 * i));
+	for( int i = 0; i < AUX_NAME_LEN; i++ )
+		buf[AUX_NAME_OFF + i] = name[i];
 	flash_erase_page( AUX_BASE );
 	flash_write_page( AUX_BASE, buf );
 }
@@ -146,6 +155,15 @@ static uint64_t aux_read_epoch( void )
 	for( int i = 7; i >= 0; i-- )
 		epoch = (epoch << 8) | aux[i];
 	return epoch == 0xFFFFFFFFFFFFFFFFull ? 0 : epoch;
+}
+
+// Read the 16-byte node name from the aux page into node_name
+// (zero-filled if the page is erased).
+static void aux_read_name( void )
+{
+	volatile uint8_t *aux = (volatile uint8_t *)AUX_BASE;
+	for( int i = 0; i < AUX_NAME_LEN; i++ )
+		node_name[i] = (aux[AUX_NAME_OFF + i] == 0xFF) ? 0 : aux[AUX_NAME_OFF + i];
 }
 
 // Recover epoch and sample count after reset: epoch from the aux page
@@ -549,7 +567,7 @@ static void cmd_measure( void )
 // 'S' takes 8 argument bytes (64-bit LE UNIX epoch); rxbuf is 16 bytes so
 // 1 + 8 always fits.
 struct uart_cmd_state {
-	char rxbuf[17]; // 'S' takes 1 cmd char + 16 hex arg chars
+	char rxbuf[33]; // 'N' takes 1 cmd char + 32 hex arg chars
 	int  i; // number of bytes received for the current command
 } uart_cmd;
 
@@ -606,7 +624,31 @@ static void uart_cmd_handle( void )
 			}
 			if( valid )
 			{
-				aux_write( epoch ); // persist to the aux page
+				aux_write( epoch, node_name ); // persist to the aux page
+				uart_put_str( "OK\r\n" );
+			}
+			// invalid hex: ignore without reply
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	case 'N':
+		// args: 32 hex chars = 16-byte node name, MSB-first (byte 0 = first)
+		if( uart_cmd.i == 1 + 32 )
+		{
+			uint8_t name[AUX_NAME_LEN];
+			int valid = 1;
+			for( int k = 0; k < AUX_NAME_LEN && valid; k++ )
+			{
+				int hi = hexval( uart_cmd.rxbuf[1 + 2*k] );
+				int lo = hexval( uart_cmd.rxbuf[2 + 2*k] );
+				if( hi < 0 || lo < 0 ) valid = 0;
+				else name[k] = (uint8_t)((hi << 4) | lo);
+			}
+			if( valid )
+			{
+				for( int k = 0; k < AUX_NAME_LEN; k++ )
+					node_name[k] = name[k];
+				aux_write( aux_read_epoch(), node_name ); // keep epoch
 				uart_put_str( "OK\r\n" );
 			}
 			// invalid hex: ignore without reply
@@ -687,6 +729,7 @@ int main()
 
 	flash_unlock();
 	log_init();
+	aux_read_name();
 
 	while(1)
 	{

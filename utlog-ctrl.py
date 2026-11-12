@@ -120,11 +120,13 @@ def main():
                     help="send 'I' with interval in minutes (1..60)")
     ap.add_argument("--firmware-revision", action="store_true",
                     help="send 'V', print firmware revision string")
+    ap.add_argument("--name", metavar="NAME",
+                    help="send 'N' with the node name (padded/truncated to 16 bytes, sent as 32 hex chars)")
     args = ap.parse_args()
 
     if not any([args.reset, args.set_time, args.fetch, args.measure,
-                args.interval, args.firmware_revision]):
-        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval/--firmware-revision")
+                args.interval, args.firmware_revision, args.name]):
+        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval/--firmware-revision/--name")
 
     fd = open_port(args.port)
     try:
@@ -152,6 +154,11 @@ def main():
             send(fd, b"V")
             line = read_line(fd)
             print(f"firmware revision: {line.decode() if line else '??'}")
+
+        if args.name is not None:
+            name = args.name.encode("utf-8")[:16].ljust(16, b"\0")
+            cmd_simple(fd, "N" + name.hex().upper())
+            print(f"name set to {args.name!r} (OK)")
 
         if args.fetch:
             epoch, interval, samples = cmd_fetch(fd)
