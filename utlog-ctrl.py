@@ -90,21 +90,31 @@ def cmd_simple(fd, c: str, expect_ok=True):
 
 
 def cmd_fetch(fd):
-    """Send 'T', parse the log dump. Returns (epoch, interval_min, samples)."""
+    """Send 'T', parse the log dump.
+    Returns (epoch, interval_min, name_bytes, samples)."""
     send(fd, b"T")
     line = read_line(fd, timeout=30.0)
-    if line is None or len(line) < 22:
+    if line is None or len(line) < 22 + 32:
         raise RuntimeError(f"bad 'T' reply: {line!r}")
     s = line.decode("ascii")
     epoch = int(s[0:16], 16)
     interval = int(s[16:18], 16)
     count = int(s[18:22], 16)
-    hex_samples = s[22:]
+    name_hex = s[22:22 + 32]
+    hex_samples = s[22 + 32:]
     if len(hex_samples) != 2 * count:
         raise RuntimeError(f"count {count} but {len(hex_samples)//2} sample bytes")
+    name_bytes = bytes.fromhex(name_hex)
     samples = [struct.unpack(">b", bytes.fromhex(hex_samples[2*i:2*i+2]))[0]
                for i in range(count)]  # signed char, half-degrees C
-    return epoch, interval, samples
+    return epoch, interval, name_bytes, samples
+
+
+def validate_name(name_bytes: bytes) -> str:
+    """Decode the 16-byte node name as UTF-8; invalid bytes -> '_'.
+    Trailing NUL padding is stripped."""
+    text = name_bytes.rstrip(b"\0").decode("utf-8", errors="replace")
+    return "".join(ch if ch != "�" else "_" for ch in text)
 
 
 def main():
@@ -161,13 +171,16 @@ def main():
             print(f"name set to {args.name!r} (OK)")
 
         if args.fetch:
-            epoch, interval, samples = cmd_fetch(fd)
+            epoch, interval, name_bytes, samples = cmd_fetch(fd)
+            name = validate_name(name_bytes)
             base = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
             with open(args.fetch, "w", newline="") as f:
+                f.write(f"# node: {name}\n")
                 f.write("timestamp,temp_C\n")
                 for i, h in enumerate(samples):
                     ts = base + datetime.timedelta(minutes=interval * i)
                     f.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')},{h/2:.1f}\n")
+            print(f"node: {name}")
             print(f"wrote {len(samples)} samples to {args.fetch} "
                   f"(epoch {epoch} = {base}, interval {interval} min)")
     finally:
