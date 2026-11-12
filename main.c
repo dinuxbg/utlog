@@ -351,7 +351,13 @@ static void uart_poll( void )
 
 	if( c == 'T' )
 		cmd_send_log();
-	// 'R' and 'a'-'z' are handled in steps 11 and 13
+	else if( c == 'R' )
+	{
+		// Step 11: reset the sample count and erase the upper 8 KB
+		log_reset();
+		uart_put_str( "OK\r\n" );
+	}
+	// 'a'-'z' is handled in step 13
 }
 
 // Step 8: PC1 as pull-up input and EXTI line 1 on port C, both edges.
