@@ -185,6 +185,11 @@ static void standby_init( void )
 {
 	RCC->APB1PCENR |= RCC_APB1Periph_PWR;
 
+	// Disable the SWD/SDI debug interface (it is enabled after every
+	// reset and keeps extra circuitry powered); we only lose the ability
+	// to attach a debugger, programming via bootloader still works.
+	AFIO->PCFR1 |= AFIO_PCFR1_SWCFG_DISABLE;
+
 	// Enable LSI and wait for it to stabilize
 	RCC->RSTSCKR |= RCC_LSION;
 	while( (RCC->RSTSCKR & RCC_LSIRDY) == 0 );
@@ -205,10 +210,17 @@ static void standby_init( void )
 // HSI again (standby wake switches to HSI, no reset).
 static void standby_sleep_once( void )
 {
+	// Cut peripheral clocks that are not needed in standby (ADC, USART)
+	// to minimize current draw; they are re-enabled after wake.
+	RCC->APB2PCENR &= ~(RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1);
+
 	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
 	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
 	__WFI();
 	PFIC->SCTLR &= ~(1 << 2);        // back to sleep mode after wake
+
+	// Peripheral clocks back on (registers were retained, no reset)
+	RCC->APB2PCENR |= RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1;
 }
 
 // Sleep log_interval_minutes minutes in standby (LSI/AWU clocked).
@@ -249,13 +261,9 @@ static void pinmux_init( void )
 	GPIOC->CFGLR = 0x88888888; GPIOC->BSHR = 0xFFFF;
 	GPIOD->CFGLR = 0x88888888; GPIOD->BSHR = 0xFFFF;
 
-	// USART1 TX: alternate-function push-pull, RX: input with pull-up
-	// (ODR bit set selects pull-up in IN_PUPD mode) so an idle or
-	// disconnected line reads as marking, not noise.
-	// Remap value 0 (default) keeps USART1 on PD5/PD6.
-	funPinMode( PIN_UART_TX, GPIO_CFGLR_OUT_10Mhz_AF_PP );
-	funPinMode( PIN_UART_RX, GPIO_CFGLR_IN_PUPD );
-	GPIOD->BSHR = 1 << 6; // pull-up on PD6
+	// USART1 pins are set up in uart_pinmux() after the boot LED blink:
+	// PD5 doubles as the programming pin, so it must stay undriven
+	// (pull-up input from the sweep above) during the blink window.
 
 	// ADC inputs must be analog (no digital input buffer, avoids leak current)
 	funPinMode( PIN_ADC_REF, GPIO_CFGLR_IN_ANALOG );
@@ -268,6 +276,18 @@ static void pinmux_init( void )
 	funPinMode( PIN_DIV_PWR, GPIO_CFGLR_OUT_10Mhz_PP );
 	funDigitalWrite( PIN_LED,     FUN_LOW );
 	funDigitalWrite( PIN_DIV_PWR, FUN_LOW );
+}
+
+// USART1 pins, remap 0 (default PD5/PD6). Called after the boot LED blink
+// so PD5 is not driven while the programmer may be attached.
+static void uart_pinmux( void )
+{
+	// TX: alternate-function push-pull; RX: input with pull-up (ODR bit
+	// set selects pull-up in IN_PUPD mode) so an idle or disconnected
+	// line reads as marking, not noise.
+	funPinMode( PIN_UART_TX, GPIO_CFGLR_OUT_10Mhz_AF_PP );
+	funPinMode( PIN_UART_RX, GPIO_CFGLR_IN_PUPD );
+	GPIOD->BSHR = 1 << 6; // pull-up on PD6
 }
 
 static void adc_init( void )
@@ -552,6 +572,7 @@ int main()
 	pinmux_init();
 	adc_init();
 	led_boot_blink();
+	uart_pinmux(); // after the blink: PD5 was the programming pin at reset
 	init_exti_wakeup();
 	standby_init(); // LSI + AWU + standby wake sources
 
