@@ -164,6 +164,18 @@ static int flash_write_page(uint32_t addr, const uint8_t *buf)
 	int ret = flash_wait();
 
 	FLASH->CTLR &= ~CR_PAGE_PG;
+
+	// Verify the programmed page (RM 18.4.5 step 14): catches silent
+	// corruption; on mismatch return -1 so the caller retries this slot.
+	if (ret == 0) {
+		const volatile uint8_t *chk = (const volatile uint8_t *)addr;
+		for (int i = 0; i < (int)FLASH_PAGE_SIZE; i++) {
+			if (chk[i] != buf[i]) {
+				ret = -1;
+				break;
+			}
+		}
+	}
 	return ret;
 }
 
