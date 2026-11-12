@@ -11,4 +11,9 @@
 #define FUNCONF_HSITRIM               0x10 // factory calibration value
 #define FUNCONF_SYSTEM_CORE_CLOCK     48000000
 
+// printf() goes to USART1 (PD5 TX / PD6 RX), 115200 8N1
+#define FUNCONF_USE_DEBUGPRINTF       0
+#define FUNCONF_USE_UARTPRINTF        1
+#define FUNCONF_UART_PRINTF_BAUD      115200
+
 #endif
