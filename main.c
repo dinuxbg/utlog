@@ -133,7 +133,7 @@ static void log_write_sample( int t )
 // AUX page (64 B) layout: struct aux_info, rest 0xFF (erased).
 // The whole struct is cached in SRAM as aux_cached; fields are accessed
 // directly (aux_cached.start_timestamp, aux_cached.name).
-#define AUX_NAME_LEN 16
+#define AUX_NAME_LEN 32
 #define AUX_MAGIC 0x5AA5C3F0u // valid-page marker
 struct aux_info {
 	uint32_t magic;                // AUX_MAGIC if the page was written
@@ -142,6 +142,9 @@ struct aux_info {
 	uint8_t  interval_minutes;     // sample interval, set by 'I' (0 = default)
 	uint32_t lsi_cal_hz;           // host-calibrated LSI in Hz, set by 'C'
 };
+// The AUX struct is written as one flash page, so it must fit in it.
+_Static_assert( sizeof(struct aux_info) <= FLASH_PAGE_SIZE,
+                "aux_info must fit in one 64-byte flash page" );
 static struct aux_info aux_cached; // zeroed = unset
 
 #define DEFAULT_INTERVAL_MIN 10
@@ -570,7 +573,7 @@ static void uart_put_hex64( uint64_t v )
 //                  timestamps of later samples = epoch + i*interval)
 //   2 hex chars  = sample interval in minutes (current setting)
 //   4 hex chars  = sample count (16-bit)
-//   32 hex chars = node name, 16 bytes MSB-first (from AUX, 'N' command)
+//   64 hex chars = node name, 32 bytes MSB-first (from AUX, 'N' command)
 //   then 2 hex chars per sample, oldest first, as SIGNED CHAR (two's
 //   complement) in hex, in HALF-DEGREES C (e.g. -5.0 C -> "F6"); the host
 //   never sees the internal one's-complement storage encoding. Flushed
@@ -583,7 +586,7 @@ static void cmd_send_log( void )
 	uart_put_hex64( aux_cached.start_timestamp ); // epoch, MSB-first hex
 	uart_put_hex8( aux_cached.interval_minutes ); // interval in minutes
 	uart_put_hex16( sample_count );               // count, MSB-first hex
-	for( int k = 0; k < AUX_NAME_LEN; k++ )       // node name, 16 bytes
+	for( int k = 0; k < AUX_NAME_LEN; k++ )       // node name, 32 bytes
 		uart_put_hex8( aux_cached.name[k] );
 	for( uint16_t i = 0; i < flushed; i++ )
 	{
@@ -627,7 +630,7 @@ static void cmd_reboot( void )
 // handled and the state is reset, ready for the next command.
 // Longest command is 'N': 1 cmd char + 32 hex arg chars.
 struct uart_cmd_state {
-	char rxbuf[33]; // 'N' takes 1 cmd char + 32 hex arg chars
+	char rxbuf[65]; // 'N' takes 1 cmd char + 64 hex arg chars
 	int  i; // number of bytes received for the current command
 } uart_cmd;
 

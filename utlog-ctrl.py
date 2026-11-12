@@ -104,14 +104,14 @@ def cmd_fetch(fd):
     Returns (epoch, interval_min, name_bytes, samples)."""
     send(fd, b"T")
     line = read_line(fd, timeout=30.0)
-    if line is None or len(line) < 22 + 32:
+    if line is None or len(line) < 22 + 64:
         raise RuntimeError(f"bad 'T' reply: {line!r}")
     s = line.decode("ascii")
     epoch = int(s[0:16], 16)
     interval = int(s[16:18], 16)
     count = int(s[18:22], 16)
-    name_hex = s[22:22 + 32]
-    hex_samples = s[22 + 32:]
+    name_hex = s[22:22 + 64]
+    hex_samples = s[22 + 64:]
     if len(hex_samples) != 2 * count:
         raise RuntimeError(f"count {count} but {len(hex_samples)//2} sample bytes")
     name_bytes = bytes.fromhex(name_hex)
@@ -148,7 +148,7 @@ def cmd_calibrate_clock(fd):
 
 
 def validate_name(name_bytes: bytes) -> str:
-    """Decode the 16-byte node name as UTF-8; invalid bytes -> '_'.
+    """Decode the 32-byte node name as UTF-8; invalid bytes -> '_'.
     Trailing NUL padding is stripped."""
     text = name_bytes.rstrip(b"\0").decode("utf-8", errors="replace")
     return "".join(ch if ch != "�" else "_" for ch in text)
@@ -174,7 +174,7 @@ def main():
     ap.add_argument("--firmware-revision", action="store_true",
                     help="send 'V', print firmware revision string")
     ap.add_argument("--name", metavar="NAME",
-                    help="send 'N' with the node name (padded/truncated to 16 bytes, sent as 32 hex chars)")
+                    help="send 'N' with the node name (padded/truncated to 32 bytes, sent as 64 hex chars)")
     ap.add_argument("--calibrate-clock", action="store_true",
                     help="send 'c': MCU sleeps 60 s in standby, host times it and stores the measured LSI in AUX via 'C'")
     args = ap.parse_args()
@@ -226,7 +226,7 @@ def main():
             print(f"firmware revision: {line.decode() if line else '??'}")
 
         if args.name is not None:
-            name = args.name.encode("utf-8")[:16].ljust(16, b"\0")
+            name = args.name.encode("utf-8")[:32].ljust(32, b"\0")
             cmd_simple(fd, "N" + name.hex().upper())
             print(f"name set to {args.name!r} (OK)")
 
