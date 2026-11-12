@@ -14,10 +14,13 @@ Protocol (see REQUIREMENTS.md), all multi-byte values MSB-first hex:
   'I' + 2 hex minutes (1..60)    -> "OK" + CRLF
   'M' -> 2 hex chars = signed char, half-degrees C (same representation
          as the 'T' samples) + CRLF; printed here as decimal degC
+  'B' -> "OK" + CRLF, then the MCU system-resets; the ~3 s boot blink
+         after reset keeps the programming pin undriven (programming
+         window for reflashing)
 
 Usage:
   utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
-                [--measure] [--interval MIN]
+                [--measure] [--reboot] [--interval MIN]
 """
 
 import argparse
@@ -127,6 +130,8 @@ def main():
     ap.add_argument("--fetch", metavar="OUT.csv",
                     help="send 'T' and save samples to CSV (timestamp,temp_C)")
     ap.add_argument("--measure", action="store_true", help="send 'M', print temperature")
+    ap.add_argument("--reboot", action="store_true",
+                    help="send 'B': reboot the MCU (opens the ~3 s programming window after reset)")
     ap.add_argument("--interval", type=int, metavar="MIN",
                     help="send 'I' with interval in minutes (1..60)")
     ap.add_argument("--firmware-revision", action="store_true",
@@ -136,8 +141,8 @@ def main():
     args = ap.parse_args()
 
     if not any([args.reset, args.set_time, args.fetch, args.measure,
-                args.interval, args.firmware_revision, args.name]):
-        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval/--firmware-revision/--name")
+                args.reboot, args.interval, args.firmware_revision, args.name]):
+        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--reboot/--interval/--firmware-revision/--name")
 
     fd = open_port(args.port)
     try:
@@ -167,6 +172,11 @@ def main():
             # as the 'T' samples); convert to decimal degrees C here.
             half = struct.unpack(">b", bytes.fromhex(line.decode("ascii")))[0]
             print(f"temperature: {half / 2:.1f} C")
+
+        if args.reboot:
+            cmd_simple(fd, "B")
+            print("reboot requested (OK) - MCU resets; "
+                  "~3 s programming window opens after the reset")
 
         if args.firmware_revision:
             send(fd, b"V")

@@ -610,6 +610,19 @@ static void cmd_measure( void )
 	uart_put_str( "\r\n" );
 }
 
+// 'B' reply: acknowledge with "OK" + CRLF, wait until the reply has fully
+// left the UART (TC, not just TXE, so the reset cannot cut it off), then
+// system-reset the MCU. After the reset the boot code keeps PD5 (the
+// programming pin) undriven for the 3 s LED blink window, which opens a
+// ~3 s window for a programmer to attach and reprogram the flash before
+// uart_pinmux() drives PD5 as UART TX. Does not return.
+static void cmd_reboot( void )
+{
+	uart_put_str( "OK\r\n" );
+	while( (USART1->STATR & USART_STATR_TC) == 0 );
+	NVIC_SystemReset();
+}
+
 // UART command receiver state machine. Each received byte is appended to
 // rxbuf; rxbuf[0] is the command char. When a command is complete it is
 // handled and the state is reset, ready for the next command.
@@ -656,6 +669,10 @@ static void uart_cmd_handle( void )
 		// Reset the sample count and erase the upper 12 KB
 		log_reset();
 		uart_put_str( "OK\r\n" );
+		uart_cmd_reset();
+		break;
+	case 'B':
+		cmd_reboot(); // sends OK, then system-resets; does not return
 		uart_cmd_reset();
 		break;
 	case 'S':
