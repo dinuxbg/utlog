@@ -17,10 +17,16 @@ Protocol, all multi-byte values MSB-first hex:
   'B' -> "OK" + CRLF, then the MCU system-resets; the ~3 s boot blink
          after reset keeps the programming pin undriven (programming
          window for reflashing)
+  'c' -> "b" + CRLF, then the MCU sleeps 60 s (nominal; 125 AWU counts)
+         in standby ignoring the WAKEUP pin, then "e" + CRLF; the host
+         measures the real time between 'b' and 'e' to get the true LSI
+  'C' + 6 hex LSI-in-Hz (MSB first) -> "OK" + CRLF; stored in the AUX page
+         and used for the AWU sleep windows
 
 Usage:
   utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
                 [--interpolate-time] [--measure] [--reboot] [--interval MIN]
+                [--calibrate-clock] [--name NAME] [--firmware-revision]
 """
 
 import argparse
@@ -114,6 +120,33 @@ def cmd_fetch(fd):
     return epoch, interval, name_bytes, samples
 
 
+CAL_AWU_COUNTS = 125  # 'c' sleeps this many AWU counts = 60 s at nominal 128 kHz
+
+
+def cmd_calibrate_clock(fd):
+    """'c': MCU replies 'b', sleeps 60 s (nominal) in standby ignoring
+    WAKEUP, then replies 'e'. The real elapsed time T between 'b' and 'e'
+    gives the true LSI frequency: f = CAL_AWU_COUNTS * 61440 / T.
+    Sends the result back with 'C' (6 hex chars, MSB first)."""
+    send(fd, b"c")
+    line = read_line(fd, timeout=5.0)
+    if line != b"b":
+        raise RuntimeError(f"bad 'c' reply: {line!r} (expected 'b')")
+    t0 = time.monotonic()  # capture before printing, so the print is not timed
+    print("MCU acknowledged ('b') - now sleeping ~60 s in standby "
+          "(calibration in progress, ignoring WAKEUP); waiting for 'e'...")
+    line = read_line(fd, timeout=120.0)  # the calibration sleep itself
+    t1 = time.monotonic()
+    if line != b"e":
+        raise RuntimeError(f"bad post-sleep reply: {line!r} (expected 'e')")
+    elapsed = t1 - t0
+    lsi_hz = CAL_AWU_COUNTS * 61440 / elapsed
+    print(f"MCU slept {elapsed:.3f} s for 60 s nominal -> "
+          f"LSI = {lsi_hz:.0f} Hz (bias vs 128 kHz nominal: {lsi_hz/128000 - 1:+.1%})")
+    cmd_simple(fd, "C" + f"{int(round(lsi_hz)):06X}")
+    print(f"calibrated LSI {int(round(lsi_hz))} Hz stored in AUX (OK)")
+
+
 def validate_name(name_bytes: bytes) -> str:
     """Decode the 16-byte node name as UTF-8; invalid bytes -> '_'.
     Trailing NUL padding is stripped."""
@@ -142,13 +175,16 @@ def main():
                     help="send 'V', print firmware revision string")
     ap.add_argument("--name", metavar="NAME",
                     help="send 'N' with the node name (padded/truncated to 16 bytes, sent as 32 hex chars)")
+    ap.add_argument("--calibrate-clock", action="store_true",
+                    help="send 'c': MCU sleeps 60 s in standby, host times it and stores the measured LSI in AUX via 'C'")
     args = ap.parse_args()
 
     if args.interpolate_time and not args.fetch:
         ap.error("--interpolate-time only makes sense together with --fetch OUT.csv")
     if not any([args.reset, args.set_time, args.fetch, args.measure,
-                args.reboot, args.interval, args.firmware_revision, args.name]):
-        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--reboot/--interval/--firmware-revision/--name")
+                args.reboot, args.interval, args.firmware_revision, args.name,
+                args.calibrate_clock]):
+        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--reboot/--interval/--firmware-revision/--name/--calibrate-clock")
 
     fd = open_port(args.port)
     try:
@@ -193,6 +229,9 @@ def main():
             name = args.name.encode("utf-8")[:16].ljust(16, b"\0")
             cmd_simple(fd, "N" + name.hex().upper())
             print(f"name set to {args.name!r} (OK)")
+
+        if args.calibrate_clock:
+            cmd_calibrate_clock(fd)
 
         if args.fetch:
             epoch, interval, name_bytes, samples = cmd_fetch(fd)
