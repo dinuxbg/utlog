@@ -656,152 +656,150 @@ static int hexval(char c)
 	return -1;
 }
 
+// Parse 2*nbytes hex chars (MSB first) from str into dst, which points to
+// an nbytes-byte integer; the first hex pair is the most significant byte,
+// stored at the offset that makes the integer value correct for the target
+// endianness. For byte arrays (e.g. the node name) call it with nbytes = 1
+// per byte to keep the order. Returns 0 on success, -1 on invalid hex
+// (like hexval).
+static int parse_hex_number(void *dst, const char *str, int nbytes)
+{
+	uint8_t *d = (uint8_t *)dst;
+
+	for (int i = 0; i < nbytes; i++) {
+		int hi = hexval(str[2 * i]);
+		int lo = hexval(str[2 * i + 1]);
+		int off;
+
+		if (hi < 0 || lo < 0) return -1;
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+		off = i;
+#else
+		off = nbytes - 1 - i;
+#endif
+		d[off] = (uint8_t)((hi << 4) | lo);
+	}
+	return 0;
+}
+
 // Handle the command in uart_cmd.rxbuf. Each case calls uart_cmd_reset()
 // itself when the command is complete; 'S' and 'I' wait for their args.
 static void uart_cmd_handle(void)
 {
 	switch (uart_cmd.rxbuf[0]) {
-		case 'T':
-			cmd_send_log();
-			uart_cmd_reset();
-			break;
-		case 'M':
-			cmd_measure();
-			uart_cmd_reset();
-			break;
-		case 'V':
-			uart_put_str(FW_REVISION "\r\n");
-			uart_cmd_reset();
-			break;
-		case 'R':
-			// Reset the sample count and erase the upper 12 KB
-			log_reset();
-			uart_put_str("OK\r\n");
-			uart_cmd_reset();
-			break;
-		case 'B':
-			cmd_reboot(); // sends OK, then system-resets; does not
-				      // return
-			uart_cmd_reset();
-			break;
-		case 'c':
-			// Host-assisted LSI calibration: reply 'b', sleep 60 s
-			// (nominal) in standby ignoring WAKEUP, then reply 'e'.
-			// The host measures the real elapsed time between 'b'
-			// and 'e' and sends the resulting LSI frequency back
-			// with 'C'.
-			uart_put_str("b\r\n");
-			while ((USART1->STATR & USART_STATR_TC) == 0)
-				; // 'b' fully sent
-			cal_sleep_awu();
-			uart_put_str("e\r\n");
-			uart_cmd_reset();
-			break;
-		case 'C':
-			// args: 6 hex chars = calibrated LSI frequency in Hz
-			// (MSB first), valid range 90000..165000 (datasheet
-			// 100..150 kHz + margin)
-			if (uart_cmd.i == 1 + 6) {
-				uint32_t h = 0;
-				int valid = 1;
-				for (int k = 0; k < 6; k++) {
-					int v = hexval(uart_cmd.rxbuf[1 + k]);
-					if (v < 0) {
-						valid = 0;
-						break;
-					}
-					h = (h << 4) | (uint32_t)v;
-				}
-				if (valid && h >= LSI_CAL_MIN_HZ &&
-				    h <= LSI_CAL_MAX_HZ) {
-					aux_cached.lsi_cal_hz = h;
-					aux_write(); // persist to the aux page
-					uart_put_str("OK\r\n");
-				}
-				// invalid hex or out of range: ignore without
-				// reply
-				uart_cmd_reset();
+	case 'T':
+		cmd_send_log();
+		uart_cmd_reset();
+		break;
+	case 'M':
+		cmd_measure();
+		uart_cmd_reset();
+		break;
+	case 'V':
+		uart_put_str(FW_REVISION "\r\n");
+		uart_cmd_reset();
+		break;
+	case 'R':
+		// Reset the sample count and erase the upper 12 KB
+		log_reset();
+		uart_put_str("OK\r\n");
+		uart_cmd_reset();
+		break;
+	case 'B':
+		cmd_reboot(); // sends OK, then system-resets; does not
+			      // return
+		uart_cmd_reset();
+		break;
+	case 'c':
+		// Host-assisted LSI calibration: reply 'b', sleep 60 s
+		// (nominal) in standby ignoring WAKEUP, then reply 'e'.
+		// The host measures the real elapsed time between 'b'
+		// and 'e' and sends the resulting LSI frequency back
+		// with 'C'.
+		uart_put_str("b\r\n");
+		while ((USART1->STATR & USART_STATR_TC) == 0)
+			; // 'b' fully sent
+		cal_sleep_awu();
+		uart_put_str("e\r\n");
+		uart_cmd_reset();
+		break;
+	case 'C':
+		// args: 6 hex chars = calibrated LSI frequency in Hz
+		// (MSB first), valid range 90000..165000 (datasheet
+		// 100..150 kHz + margin)
+		if (uart_cmd.i == 1 + 6) {
+			uint32_t h = 0;
+
+			if (parse_hex_number(&h, &uart_cmd.rxbuf[1], 3) == 0
+			    && h >= LSI_CAL_MIN_HZ
+			    && h <= LSI_CAL_MAX_HZ) {
+				aux_cached.lsi_cal_hz = h;
+				aux_write(); // persist to the aux page
+				uart_put_str("OK\r\n");
 			}
-			break; // otherwise: need more arg bytes
-		case 'S':
-			// args: 2*sizeof(start_timestamp) hex chars = 64-bit
-			// UNIX epoch UTC (MSB first)
-			if (uart_cmd.i ==
-			    1 + 2 * (int)sizeof(aux_cached.start_timestamp)) {
-				uint64_t epoch = 0;
-				int valid = 1;
-				for (int k = 0;
-				     k < 2 * (int)sizeof(
-						 aux_cached.start_timestamp);
-				     k++) {
-					int h = hexval(uart_cmd.rxbuf[1 + k]);
-					if (h < 0) {
-						valid = 0;
-						break;
-					}
-					epoch = (epoch << 4) | (uint64_t)h;
-				}
-				if (valid) {
-					aux_cached.start_timestamp = epoch;
-					aux_write(); // persist to the aux page
-					uart_put_str("OK\r\n");
-				}
-				// invalid hex: ignore without reply
-				uart_cmd_reset();
-			}
-			break; // otherwise: need more arg bytes
-		case 'N':
-			// args: AUX_NAME_LEN*2 hex chars = node name, MSB-first
-			// (byte 0 first)
-			if (uart_cmd.i == 1 + AUX_NAME_LEN * 2) {
-				int valid = 1;
-				for (int k = 0; k < AUX_NAME_LEN && valid;
-				     k++) {
-					int hi =
-					    hexval(uart_cmd.rxbuf[1 + 2 * k]);
-					int lo =
-					    hexval(uart_cmd.rxbuf[2 + 2 * k]);
-					if (hi < 0 || lo < 0)
-						valid = 0;
-					else
-						aux_cached.name[k] =
-						    (uint8_t)((hi << 4) | lo);
-				}
-				if (valid) {
-					aux_write(); // persist to the aux page
-						     // (epoch kept in cache)
-					uart_put_str("OK\r\n");
-				} else
-					memset(aux_cached.name, 0,
-					       AUX_NAME_LEN); // clear name on
-							      // error
-				uart_cmd_reset();
-			}
-			break; // otherwise: need more arg bytes
-		case 'I':
-			// args: 2 hex chars = interval in minutes, only 1..60
-			// valid
-			if (uart_cmd.i == 1 + 2) {
-				int hi = hexval(uart_cmd.rxbuf[1]);
-				int lo = hexval(uart_cmd.rxbuf[2]);
-				int v = (hi >= 0 && lo >= 0) ? ((hi << 4) | lo)
-							     : -1;
-				if (v >= 1 && v <= 60) {
-					// Applies from the next sleep.
-					aux_cached.interval_minutes =
-					    (uint8_t)v;
-					aux_write(); // persist interval to the
-						     // aux page
-					uart_put_str("OK\r\n");
-				}
-				// invalid value: ignore without reply
-				uart_cmd_reset();
-			}
-			break; // otherwise: need more arg bytes
-		default:
-			// unknown commands are ignored
+			// invalid hex or out of range: ignore without
+			// reply
 			uart_cmd_reset();
-			break;
+		}
+		break; // otherwise: need more arg bytes
+	case 'S':
+		// args: 2*sizeof(start_timestamp) hex chars = 64-bit
+		// UNIX epoch UTC (MSB first)
+		if (uart_cmd.i == 1 + 2 * (int)sizeof(aux_cached.start_timestamp)) {
+			if (parse_hex_number(&aux_cached.start_timestamp,
+						&uart_cmd.rxbuf[1],
+						sizeof(aux_cached.start_timestamp)) == 0) {
+				aux_write(); // persist to the aux page
+				uart_put_str("OK\r\n");
+			}
+			// invalid hex: ignore without reply
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	case 'N':
+		// args: AUX_NAME_LEN*2 hex chars = node name, MSB-first
+		// (byte 0 first)
+		if (uart_cmd.i == 1 + AUX_NAME_LEN * 2) {
+			int valid = 1;
+
+			// byte array: parse one byte at a time to keep
+			// the order (nbytes = 1 -> no byte reversal)
+			for (int k = 0; k < AUX_NAME_LEN && valid; k++)
+				valid = parse_hex_number(&aux_cached.name[k],
+							 &uart_cmd.rxbuf[1 + 2 * k],
+							 1) == 0;
+			if (valid) {
+				aux_write(); // persist to the aux page
+					     // (epoch kept in cache)
+				uart_put_str("OK\r\n");
+			} else {
+				memset(aux_cached.name, 0, AUX_NAME_LEN);
+			}
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	case 'I':
+		// args: 2 hex chars = interval in minutes, only 1..60
+		// valid
+		if (uart_cmd.i == 1 + 2) {
+			uint8_t v = 0;
+
+			if (parse_hex_number(&v, &uart_cmd.rxbuf[1], 1) == 0
+			    && v >= 1 && v <= 60) {
+				// Applies from the next sleep.
+				aux_cached.interval_minutes = v;
+				aux_write(); // persist interval to the
+					     // aux page
+				uart_put_str("OK\r\n");
+			}
+			// invalid value: ignore without reply
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	default:
+		// unknown commands are ignored
+		uart_cmd_reset();
+		break;
 	}
 }
 
