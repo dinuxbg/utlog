@@ -12,9 +12,50 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
  - PC4 is ADC input 2. It is connected to NTC resistor divider. Voltage on this input depends on the ambient temperature.
  - PD5 is UART TX pin.
 
-## Plan
+## Hardware Assumptions
 
-Run "make" after each step to ensure the project builds without errors. Stop after each step and wait for confirmation that the changes are acceptable.
+ - Divider topology: a fixed resistor R_FIXED connects PC2 to PC4, and the NTC thermistor connects PC4 to GND. PA2 taps the midpoint of an identical divider on the PC2 side, so V(PA2) = V(PC2)/2.
+ - R_FIXED = 10 kOhm, NTC nominal resistance R25 = 10 kOhm at T0 = 25 C (298.15 K), Beta = 3950.
+ - With the 10-bit ADC (full scale = V(PC2) = 2 * adc0 counts):
+   R_NTC = R_FIXED * adc2 / (2*adc0 - adc2). Guard against 2*adc0 == adc2 (NTC open/disconnected).
+ - ADC channels: PA2 = AIN0, PC4 = AIN2. Both pins must be configured as analog inputs.
+ - ADC clock must not exceed 14 MHz: at 48 MHz SYSCLK set RCC ADCPRE to divide by 4 (12 MHz). Run ADC calibration after power-on.
+ - LED on PC1 is active-low; boot blink is 3 cycles of 500 ms on, 500 ms off.
+ - Temperature conversion uses a precomputed lookup table instead of the Beta equation on the MCU (too heavy for rv32ec). tools/gen_ntc_table.c is a host tool (host gcc, -lm) that computes R_NTC from temperature via the Beta equation and emits ntc_table.h with NTC_TABLE_LEN <R_NTC, Temperature> pairs: ntc_r[] as uint16_t in units of 10 ohm (R25=10k, B=3950, -40..80 C in 10 C steps, 13 entries), ntc_t[] as int8_t deg C, sorted by R_NTC descending (= temperature ascending). The firmware interpolates the temperature linearly in integer math between the two successive table entries bracketing the measured R_NTC, and clamps the result to -128..127 C before storing.
+
+## Flash Memory Map
+
+ - CH32V003 has 16 KB flash at 0x08000000. The upper 8 KB, 0x08002000..0x08003FFF, is the sample log.
+ - Samples are stored as signed bytes (two's complement, 1 byte per sample), oldest first, starting at 0x08002000.
+ - The V003 erases flash in 64-byte pages, so writing one byte means erase + reprogram of its whole 64-byte page (read-modify-write of the page).
+ - On boot, scan the log from 0x08002000 for the first 0xFF byte to recover the sample count, so logging survives resets. The in-RAM count is reset to 0 only by the 'R' command (or when the whole 8 KB is full).
+ - When all 8192 bytes are used, stop logging (do not wrap).
+
+## UART Protocol
+
+ - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1.
+ - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
+   - On 'T': 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"), followed by 2 hex chars per stored sample byte, oldest first (e.g. -5 C -> "FB"). Example: count=3, samples 20, 21, -5 -> "0300" + "1415FB" + CRLF.
+   - On 'R': reset sample count to 0, erase the whole upper 8 KB, send "OK" + CRLF.
+   - On 'a'-'z': set the sleep interval between samples to ('z' + 2 - C) minutes, i.e. 27 - (C - 'a') minutes (2..27 min); the new interval applies from the next sleep. Send "OK" + CRLF.
+ - The MCU also wakes from sleep on UART RX so commands are answered immediately.
+
+## Power Management
+
+ - On startup the MCU runs from the calibrated HSI RC oscillator at 48 MHz (FUNCONF_USE_HSI, FUNCONF_HSITRIM = 0x10 factory trim, FUNCONF_SYSTEM_CORE_CLOCK = 48000000). The UART baud depends on this clock.
+ - Note: on the CH32V003 the LSI (~128 kHz) cannot be selected as system clock; RCC_CFGR0.SW only offers HSI/HSE/PLL. "Low-speed, low-power clock while sleeping" therefore means: PLL off, system clock switched to HSI, then WFI until the next event.
+ - Between samples the main loop switches to the low-speed/low-power clock (PLL off, HSI selected) and sleeps with WFI; after wake it restores the 48 MHz PLL clock.
+ - PC1 (after the boot blinks) is a high-z input with pull-up, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges enabled in EXTI7_0_IRQHandler: on falling edge a "allow low-speed sleep" flag is cleared (button held -> stay at full speed), on rising edge it is set. The flag is polled by the main loop; the ISR itself does not switch clocks.
+ - PC2 is driven low during sleep to avoid leaking current through the dividers.
+
+## Build
+
+ - Build with the ch32fun framework (submodule in ch32fun/). Toolchain prefix on this machine is riscv64-multilib-elf (set PREFIX in the Makefile; ch32fun.mk does not auto-detect it).
+ - Plain `make` must build the firmware without errors; use the `build` target (not `flash`, which needs minichlink and attached hardware).
+ - ntc_table.h is generated on the host: `gcc -O2 -o tools/gen_ntc_table tools/gen_ntc_table.c -lm && tools/gen_ntc_table > ntc_table.h` (committed to the repo; regenerate only if R25/B/range change). `make` depends on ntc_table.h.
+ - Run "make" after each step below to ensure the project builds without errors. Stop after each step and wait for confirmation that the changes are acceptable.
+
+## Plan
 
 1. Start by creating initial Makefile and main.c based on the example ch32fun/examples_x00x/blink/ . Select CH32V003 MCU variant.
 2. Setup the pin control (pinmux).
