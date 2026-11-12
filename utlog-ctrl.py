@@ -26,7 +26,7 @@ Protocol, all multi-byte values MSB-first hex:
 
 Usage:
   utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
-                [--interpolate-time] [--measure] [--reboot] [--interval MIN]
+                [--measure] [--reboot] [--interval MIN]
                 [--calibrate-clock] [--name NAME] [--firmware-revision]
 """
 
@@ -163,11 +163,9 @@ def main():
     ap.add_argument("--set-time", action="store_true",
                     help="send 'S' with current UTC UNIX epoch")
     ap.add_argument("--fetch", metavar="OUT.csv",
-                    help="send 'T' and save samples to CSV (timestamp,temp_C)")
-    ap.add_argument("--interpolate-time", action="store_true",
-                    help="with --fetch: take the first sample's on-device time and the last "
-                         "sample's current host time as ground truth, linearly interpolate "
-                         "the times in between, and add them as a timestamp_interp CSV column")
+                    help="send 'T' and save samples to CSV (timestamp,timestamp_interp,temp_C); "
+                         "timestamp_interp pins the first sample to the on-device epoch and the "
+                         "last sample to the current host time, linearly interpolating in between")
     ap.add_argument("--measure", action="store_true", help="send 'M', print temperature")
     ap.add_argument("--reboot", action="store_true",
                     help="send 'B': reboot the MCU (opens the ~3 s programming window after reset)")
@@ -181,8 +179,6 @@ def main():
                     help="send 'c': MCU sleeps 60 s in standby, host times it and stores the measured LSI in AUX via 'C'")
     args = ap.parse_args()
 
-    if args.interpolate_time and not args.fetch:
-        ap.error("--interpolate-time only makes sense together with --fetch OUT.csv")
     if not any([args.reset, args.set_time, args.fetch, args.measure,
                 args.reboot, args.interval, args.firmware_revision, args.name,
                 args.calibrate_clock]):
@@ -242,7 +238,7 @@ def main():
             base = datetime.datetime.fromtimestamp(epoch)  # local time, naive
             now = int(time.time())  # ground truth for the LAST sample
             n = len(samples)
-            interp = args.interpolate_time and n > 1
+            interp = n > 1  # always interpolate when there is a span
             with open(args.fetch, "w", newline="") as f:
                 f.write(f"# node: {name}\n")
                 f.write("timestamp,timestamp_interp,temp_C\n" if interp
