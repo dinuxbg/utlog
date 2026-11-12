@@ -16,4 +16,8 @@
 #define FUNCONF_USE_UARTPRINTF        1
 #define FUNCONF_UART_PRINTF_BAUD      115200
 
+// No hardfault crash dump (PrintHex via DefaultIRQHandler): saves ~136 B
+// of the 4 KB code flash region. On a fatal fault the MCU just spins.
+#define FUNCONF_DEBUG_HARDFAULT       0
+
 #endif
