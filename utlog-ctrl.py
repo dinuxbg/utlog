@@ -7,8 +7,9 @@ os.open/read/write, 8N1 at 115200 - the firmware has a fixed baud rate).
 
 Protocol, all multi-byte values MSB-first hex:
   host holds the WAKEUP pin (PC1) low while connected.
-  'T' -> 16 hex epoch + 2 hex interval(min) + 4 hex count + 2 hex per
-         sample (signed char, half-degrees C) + CRLF
+  'T' -> 16 hex epoch + 2 hex interval(min) + 8 hex soft-reset counter
+         + 4 hex count + 2 hex per sample (signed char, half-degrees C)
+         + CRLF
   'R' -> erase log, "OK" + CRLF
   'S' + 16 hex epoch (MSB first) -> "OK" + CRLF
   'I' + 2 hex minutes (1..60)    -> "OK" + CRLF
@@ -101,23 +102,24 @@ def cmd_simple(fd, c: str, expect_ok=True):
 
 def cmd_fetch(fd):
     """Send 'T', parse the log dump.
-    Returns (epoch, interval_min, name_bytes, samples)."""
+    Returns (epoch, interval_min, softreset_counter, name_bytes, samples)."""
     send(fd, b"T")
     line = read_line(fd, timeout=30.0)
-    if line is None or len(line) < 22 + 64:
+    if line is None or len(line) < 30 + 64:
         raise RuntimeError(f"bad 'T' reply: {line!r}")
     s = line.decode("ascii")
     epoch = int(s[0:16], 16)
     interval = int(s[16:18], 16)
-    count = int(s[18:22], 16)
-    name_hex = s[22:22 + 64]
-    hex_samples = s[22 + 64:]
+    softreset = int(s[18:26], 16)
+    count = int(s[26:30], 16)
+    name_hex = s[30:30 + 64]
+    hex_samples = s[30 + 64:]
     if len(hex_samples) != 2 * count:
         raise RuntimeError(f"count {count} but {len(hex_samples)//2} sample bytes")
     name_bytes = bytes.fromhex(name_hex)
     samples = [struct.unpack(">b", bytes.fromhex(hex_samples[2*i:2*i+2]))[0]
                for i in range(count)]  # signed char, half-degrees C
-    return epoch, interval, name_bytes, samples
+    return epoch, interval, softreset, name_bytes, samples
 
 
 CAL_AWU_COUNTS = 125  # 'c' sleeps this many AWU counts = 60 s at nominal 128 kHz
@@ -234,7 +236,7 @@ def main():
             cmd_calibrate_clock(fd)
 
         if args.fetch:
-            epoch, interval, name_bytes, samples = cmd_fetch(fd)
+            epoch, interval, softreset, name_bytes, samples = cmd_fetch(fd)
             name = validate_name(name_bytes)
             # protocol carries UTC epoch; CSV shows local time
             base = datetime.datetime.fromtimestamp(epoch)  # local time, naive
@@ -256,7 +258,8 @@ def main():
                     f.write(f"{row},{h/2:.1f}\n")
             print(f"node: {name}")
             print(f"wrote {n} samples to {args.fetch} "
-                  f"(epoch {epoch} = {base}, interval {interval} min)")
+                  f"(epoch {epoch} = {base}, interval {interval} min, "
+                  f"soft-resets {softreset})")
             if interp:
                 dev_span = (n - 1) * interval * 60
                 print(f"interpolated times: first sample = on-device epoch, "

@@ -44,6 +44,24 @@
 static uint16_t sample_count; // total samples logged (incl. buffered)
 static uint8_t page_buf[FLASH_PAGE_SIZE]; // RAM buffer for the current page.
 
+// Soft-reset counter pair in a no-init section: SRAM is retained across a
+// soft reset (NVIC_SystemReset, e.g. the 'B' command), so if the inverted
+// copy matches, this was a soft reset and the counter is incremented; on a
+// cold boot the SRAM content is random, the check fails, and the counter is
+// reset to 0. Dumped in the 'T' reply.
+__attribute__((section(".noinit"))) static uint32_t softreset_counter;
+__attribute__((section(".noinit"))) static uint32_t softreset_counter_inv;
+
+static void softreset_counter_init(void)
+{
+	if (softreset_counter_inv != ~softreset_counter) {
+		softreset_counter = 0; // cold boot: SRAM was not preserved
+	} else {
+		softreset_counter++; // soft reset: SRAM contents were preserved
+	}
+	softreset_counter_inv = ~softreset_counter;
+}
+
 // t is in HALF-degrees C (2x degC), range -127..127. One's complement:
 static uint8_t temp_to_byte(int t)
 {
@@ -568,6 +586,12 @@ static void uart_put_hex16(uint16_t v)
 	uart_put_hex8((uint8_t)(v & 0xFF));
 }
 
+static void uart_put_hex32(uint32_t v)
+{
+	uart_put_hex16((uint16_t)(v >> 16));
+	uart_put_hex16((uint16_t)(v & 0xFFFF));
+}
+
 static void uart_put_hex64(uint64_t v)
 {
 	for (int i = 7; i >= 0; i--)
@@ -578,6 +602,7 @@ static void uart_put_hex64(uint64_t v)
 //   16 hex chars = 64-bit UNIX epoch from AUX (time of the FIRST sample;
 //                  timestamps of later samples = epoch + i*interval)
 //   2 hex chars  = sample interval in minutes (current setting)
+//   8 hex chars  = soft-reset counter (32-bit, from .noinit SRAM)
 //   4 hex chars  = sample count (16-bit)
 //   64 hex chars = node name, 32 bytes MSB-first (from AUX, 'N' command)
 //   then 2 hex chars per sample, oldest first, as SIGNED CHAR (two's
@@ -591,8 +616,9 @@ static void cmd_send_log(void)
 
 	uart_put_hex64(aux_cached.start_timestamp); // epoch, MSB-first hex
 	uart_put_hex8(aux_cached.interval_minutes); // interval in minutes
-	uart_put_hex16(sample_count);		    // count, MSB-first hex
-	for (int k = 0; k < AUX_NAME_LEN; k++)	    // node name, 32 bytes
+	uart_put_hex32(softreset_counter); // soft-reset counter, MSB-first hex
+	uart_put_hex16(sample_count);	   // count, MSB-first hex
+	for (int k = 0; k < AUX_NAME_LEN; k++) // node name, 32 bytes
 		uart_put_hex8(aux_cached.name[k]);
 	for (uint16_t i = 0; i < flushed; i++) {
 		uint8_t raw = ((volatile uint8_t *)LOG_BASE)[i];
@@ -730,9 +756,8 @@ static void uart_cmd_handle(void)
 		if (uart_cmd.i == 1 + 6) {
 			uint32_t h = 0;
 
-			if (parse_hex_number(&h, &uart_cmd.rxbuf[1], 3) == 0
-			    && h >= LSI_CAL_MIN_HZ
-			    && h <= LSI_CAL_MAX_HZ) {
+			if (parse_hex_number(&h, &uart_cmd.rxbuf[1], 3) == 0 &&
+			    h >= LSI_CAL_MIN_HZ && h <= LSI_CAL_MAX_HZ) {
 				aux_cached.lsi_cal_hz = h;
 				aux_write(); // persist to the aux page
 				uart_put_str("OK\r\n");
@@ -745,10 +770,11 @@ static void uart_cmd_handle(void)
 	case 'S':
 		// args: 2*sizeof(start_timestamp) hex chars = 64-bit
 		// UNIX epoch UTC (MSB first)
-		if (uart_cmd.i == 1 + 2 * (int)sizeof(aux_cached.start_timestamp)) {
-			if (parse_hex_number(&aux_cached.start_timestamp,
-						&uart_cmd.rxbuf[1],
-						sizeof(aux_cached.start_timestamp)) == 0) {
+		if (uart_cmd.i ==
+		    1 + 2 * (int)sizeof(aux_cached.start_timestamp)) {
+			if (parse_hex_number(
+				&aux_cached.start_timestamp, &uart_cmd.rxbuf[1],
+				sizeof(aux_cached.start_timestamp)) == 0) {
 				aux_write(); // persist to the aux page
 				uart_put_str("OK\r\n");
 			}
@@ -765,9 +791,9 @@ static void uart_cmd_handle(void)
 			// byte array: parse one byte at a time to keep
 			// the order (nbytes = 1 -> no byte reversal)
 			for (int k = 0; k < AUX_NAME_LEN && valid; k++)
-				valid = parse_hex_number(&aux_cached.name[k],
-							 &uart_cmd.rxbuf[1 + 2 * k],
-							 1) == 0;
+				valid = parse_hex_number(
+					    &aux_cached.name[k],
+					    &uart_cmd.rxbuf[1 + 2 * k], 1) == 0;
 			if (valid) {
 				aux_write(); // persist to the aux page
 					     // (epoch kept in cache)
@@ -784,8 +810,8 @@ static void uart_cmd_handle(void)
 		if (uart_cmd.i == 1 + 2) {
 			uint8_t v = 0;
 
-			if (parse_hex_number(&v, &uart_cmd.rxbuf[1], 1) == 0
-			    && v >= 1 && v <= 60) {
+			if (parse_hex_number(&v, &uart_cmd.rxbuf[1], 1) == 0 &&
+			    v >= 1 && v <= 60) {
 				// Applies from the next sleep.
 				aux_cached.interval_minutes = v;
 				aux_write(); // persist interval to the
@@ -835,6 +861,7 @@ static void init_exti_wakeup(void)
 
 int main()
 {
+	softreset_counter_init(); // first: detects cold boot vs soft reset
 	SystemInit();
 
 	funGpioInitAll(); // Enable GPIOs (AFIO, GPIOA, GPIOC, GPIOD)

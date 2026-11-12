@@ -132,6 +132,17 @@ SECTIONS
 			PROVIDE( _ebss = .);
 		} >RAM
 
+		/* no-init data: NOT zeroed by the startup code, so it
+		 * survives a soft reset (SRAM is retained); on cold boot
+		 * its content is random and must be validated by the user.
+		 */
+		.noinit (NOLOAD) :
+		{
+			. = ALIGN(4);
+			*(.noinit*)
+			. = ALIGN(4);
+		} >RAM
+
 		PROVIDE( _end = _ebss);
 		PROVIDE( end = . );
 		PROVIDE( _eusrstack = ORIGIN(RAM) + LENGTH(RAM));
