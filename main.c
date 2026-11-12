@@ -931,7 +931,6 @@ int main()
 	pinmux_init();
 	adc_init();
 	led_boot_blink();
-	uart_pinmux(); // after the blink: PD5 was the programming pin at reset
 	init_exti_wakeup();
 
 	// LSI + AWU + standby wake sources (timed standby wakeups via AWU).
@@ -940,6 +939,14 @@ int main()
 	// SystemInit() will not setup the USART (no *PRINTF backend enabled).
 	// So configure it ourselves: 115200 8N1, TX+RX.
 	uart_init();
+
+	// Mux the UART pins only after the USART is fully configured and
+	// enabled (UE=1, idling high). uart_pinmux() must stay after the
+	// blink (PD5 is the programming pin during the window), but driving
+	// PD5 as AF output while the USART is still off makes the AF driver
+	// glitch the line low on the V00x - the host then decodes a spurious
+	// 0x00 byte. With UE set first, the pin starts from idle-high.
+	uart_pinmux();
 
 	flash_unlock();
 	log_init();
