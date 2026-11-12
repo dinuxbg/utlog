@@ -3,8 +3,9 @@ all : build
 TARGET:=main
 
 TARGET_MCU?=CH32V003
-# Firmware revision string, reported by the 'V' UART command
-FW_REVISION:="2026.12"
+# Firmware revision string, reported by the 'V' UART command: git
+# describe of HEAD (--always gives the short hash even without tags).
+FW_REVISION:="$(shell git describe HEAD --always 2>/dev/null || echo unknown)"
 EXTRA_CFLAGS+=-DFW_REVISION=\"$(FW_REVISION)\"
 # Auto-generated header dependencies: the compiler emits $(TARGET).d
 # during the .elf step (included below), so editing any header
