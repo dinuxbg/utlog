@@ -15,10 +15,10 @@
  * Optional arguments (defaults match REQUIREMENTS.md):
  *     argv[1] R25   [ohm]   default 10000
  *     argv[2] B     [-]     default 3950
- *     argv[3] Tmin  [C]     default -40
- *     argv[4] Tmax  [C]     default 80
- *     argv[5] step  [C]     default 10
- *     argv[6] R unit [ohm]  default 10  (R stored as R/10, fits uint16_t up to 655350 ohm)
+ *     argv[3] Tmin  [C]     default -65 (covers the -63.5 C storage limit)
+ *     argv[4] Tmax  [C]     default 64 (storage limit is +63.5 C)
+ *     argv[5] step  [C]     default 1
+ *     argv[6] R unit [ohm]  default 100 (R stored as R/100, fits uint16_t up to 6.55 MOhm)
  */
 
 #include <stdio.h>
@@ -30,10 +30,10 @@ int main(int argc, char **argv)
 {
 	double r25   = argc > 1 ? atof(argv[1]) : 10000.0;
 	double beta  = argc > 2 ? atof(argv[2]) : 3950.0;
-	double tmin  = argc > 3 ? atof(argv[3]) : -40.0;
-	double tmax  = argc > 4 ? atof(argv[4]) : 80.0;
-	double step  = argc > 5 ? atof(argv[5]) : 2.0;
-	double runit = argc > 6 ? atof(argv[6]) : 10.0; /* R stored in units of runit ohm */
+	double tmin  = argc > 3 ? atof(argv[3]) : -65.0;
+	double tmax  = argc > 4 ? atof(argv[4]) : 64.0;
+	double step  = argc > 5 ? atof(argv[5]) : 1.0;
+	double runit = argc > 6 ? atof(argv[6]) : 100.0; /* R stored in units of runit ohm (100 ohm: full range fits uint16_t up to 6.5 MOhm) */
 
 	const double t0 = 298.15; /* 25 C in Kelvin */
 	int n = (int)llround((tmax - tmin) / step) + 1;

@@ -25,8 +25,10 @@
 // Samples are buffered in RAM and whole 64-byte flash pages are written
 // in bulk (the V003 erases/programs in 64-byte pages).
 //
-// Encoding: temperatures are stored as 8-bit ONE'S COMPLEMENT, so the
-// erased-flash value 0xFF ("negative zero") doubles as the empty marker.
+// Encoding: temperatures are stored as 8-bit ONE'S COMPLEMENT of the
+// value in HALF-DEGREES Celsius (2x degC), giving -63.5..+63.5 C range
+// with 0.5 C resolution; the erased-flash value 0xFF ("negative zero")
+// doubles as the empty marker.
 //   t >= 0  -> byte = t          (0x00..0x7F)
 //   t < 0   -> byte = 255 + t    (0x80..0xFE); 0xFF = empty/invalid
 #define AUX_BASE      0x08001000u // aux page (reserved, kept erased)
@@ -40,12 +42,14 @@ static uint16_t sample_count;   // total samples logged (incl. buffered)
 static uint8_t  page_buf[FLASH_PAGE_SIZE]; // RAM buffer for the current page;
 // fill level is always sample_count % FLASH_PAGE_SIZE, not stored separately
 
-static uint8_t temp_to_byte( int t ) // one's complement, t in -127..127
+// t is in HALF-degrees C (2x degC), range -127..127. One's complement:
+static uint8_t temp_to_byte( int t )
 {
 	return (t < 0) ? (uint8_t)(255 + t) : (uint8_t)t;
 }
 
-static int byte_to_temp( uint8_t b ) // inverse of temp_to_byte
+// inverse of temp_to_byte; returns half-degrees C
+static int byte_to_temp( uint8_t b )
 {
 	if( b == LOG_EMPTY_MARKER ) return 0; // empty marker (caller must check first)
 	if( b <= 0x7F )      return (int)b;
@@ -394,32 +398,40 @@ static uint32_t read_ntc( void )
 // are successive. Result is clamped to the table range and to -127..127,
 // the range representable in the one's-complement log encoding (0xFF is
 // the empty marker, and -128 would alias +127).
+// Temperature in HALF-degrees C (2x degC) from R_NTC (ohm) by linear
+// interpolation in the ntc_table.h lookup table. ntc_r[] is in units of
+// 10 ohm and sorted descending (= temperature ascending), so the two
+// entries bracketing R are successive. Result is clamped to the table
+// range and to -127..127 half-degrees (one's-complement storage range;
+// 0xFF is the empty marker and -128 would alias +127).
 static int read_temperature( uint32_t r_ntc )
 {
 	if( r_ntc == 0 )
 		return -127; // read_ntc() returned 0: NTC open/shorted
 
-	uint32_t r = r_ntc / 10; // ohm -> table units (10 ohm)
+	// Interpolate in ohm domain against ntc_r[]*100 (table stores R in
+	// 100-ohm units) to avoid quantization. Result in half-degrees C.
+	uint32_t ru = r_ntc;
+	if( ru >= (uint32_t)ntc_r[0] * 100u )
+		return ntc_t[0] * 2;
+	if( ru <= (uint32_t)ntc_r[NTC_TABLE_LEN-1] * 100u )
+		return ntc_t[NTC_TABLE_LEN-1] * 2;
 
-	// Clamp to table range
-	if( r >= (uint32_t)ntc_r[0] )
-		return ntc_t[0];
-	if( r <= (uint32_t)ntc_r[NTC_TABLE_LEN-1] )
-		return ntc_t[NTC_TABLE_LEN-1];
-
-	// Find i with ntc_r[i] >= r > ntc_r[i+1]
+	// Find i with ntc_r[i]*100 >= ru > ntc_r[i+1]*100
 	int i = 0;
-	while( r <= (uint32_t)ntc_r[i+1] )
+	while( ru <= (uint32_t)ntc_r[i+1] * 100u )
 		i++;
 
-	// t = t[i] + (t[i+1]-t[i]) * (r[i]-r) / (r[i]-r[i+1])
-	int32_t dr = (int32_t)ntc_r[i] - (int32_t)ntc_r[i+1];
-	int32_t dt = (int32_t)ntc_t[i+1] - (int32_t)ntc_t[i];
-	int32_t t  = (int32_t)ntc_t[i] + dt * ((int32_t)ntc_r[i] - (int32_t)r) / dr;
+	// h = h[i] + (h[i+1]-h[i]) * (r[i]-ru) / (r[i]-ru[i+1]),
+	// h[k] = 2*ntc_t[k] (half-deg C), r[k] = 100*ntc_r[k] (ohms).
+	int32_t dr = (int32_t)ntc_r[i] * 100 - (int32_t)ntc_r[i+1] * 100;
+	int32_t dh = (int32_t)ntc_t[i+1] * 2 - (int32_t)ntc_t[i] * 2;
+	int32_t h  = (int32_t)ntc_t[i] * 2 +
+	             dh * ((int32_t)ntc_r[i] * 100 - (int32_t)ru) / dr;
 
-	if( t < -127 ) t = -127;
-	if( t > 127 )  t = 127;
-	return (int)t;
+	if( h < -127 ) h = -127;
+	if( h > 127 )  h = 127;
+	return (int)h;
 }
 
 // Blink the LED 3 times (500 ms on, 500 ms off, driven low on
@@ -502,19 +514,23 @@ static void cmd_send_log( void )
 	uart_put_str( "\r\n" );
 }
 
-// 'M' reply: measure once and send the temperature in signed decimal,
-// CRLF terminated (e.g. "-5\r\n", "21\r\n"). Does not log the sample.
+// 'M' reply: measure once and send the temperature in decimal degrees C
+// with one decimal (half-degree resolution from the table), CRLF
+// terminated (e.g. "-5.5\r\n", "21.0\r\n"). Does not log the sample.
 static void cmd_measure( void )
 {
-	int temp = read_temperature( read_ntc() );
-	char buf[8];
+	int half = read_temperature( read_ntc() ); // half-degrees C
+	char buf[10];
 	int i = 0;
-	if( temp < 0 ) { buf[i++] = '-'; temp = -temp; }
-	// decimal digits, most significant first (temp <= 127 -> max 3 digits)
+	int whole = half / 2, frac = half % 2; // frac is 0 or -1 for negatives
+	if( half < 0 ) { buf[i++] = '-'; if( frac ) frac = -frac; }
+	if( whole < 0 ) whole = -whole;
 	char digits[4];
 	int nd = 0;
-	do { digits[nd++] = (char)('0' + temp % 10); temp /= 10; } while( temp );
+	do { digits[nd++] = (char)('0' + whole % 10); whole /= 10; } while( whole );
 	while( nd ) buf[i++] = digits[--nd];
+	buf[i++] = '.';
+	buf[i++] = (char)('0' + (frac ? 5 : 0));
 	buf[i++] = '\r'; buf[i++] = '\n'; buf[i] = 0;
 	uart_put_str( buf );
 }
