@@ -25,6 +25,7 @@
 #define DIVIDER_SETTLE_MS 10u	  // PC2 divider settle before ADC reads
 #define BOOT_BLINK_MS 500u	  // boot LED blink half-period
 
+
 // Firmware revision.
 #ifndef FW_REVISION
 #define FW_REVISION "devel"
@@ -522,6 +523,13 @@ static void adc_init(void)
 
 	RCC->APB2PCENR |= RCC_APB2Periph_ADC1;
 	funAnalogInit(); // sample times, sw trigger, reset cal + calibrate
+#if defined(CH32V002) || defined(CH32V00x)
+	// V00x RM 9.2.3: EXTSEL=111 (SWSTART) is an "external event"
+	// trigger source and only starts a conversion when EXTTRIG=1;
+	// without it funAnalogRead() spins forever on EOC. (The V003 starts
+	// on SWSTART alone, so ch32fun does not set EXTTRIG for it.)
+	ADC1->CTLR2 |= ADC_EXTTRIG;
+#endif
 }
 
 // Read both ADC channels and compute R_NTC in ohm.
