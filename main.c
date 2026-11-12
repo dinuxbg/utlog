@@ -217,31 +217,53 @@ static inline int lowpower_mode_enabled( void )
 // LSI is only connected to the PWR/AWU counter internally, so this AWU
 // cross-count against SysTick is the available measurement.
 #define LSI_NOMINAL_HZ   128000u
-#define LSI_CAL_EVENTS   8u     // 8 * 64 = 512 LSI cycles (~4 ms) measured
+
+static void standby_sleep_once( void );
+static void clock_restore_after_standby( void );
+
+// The AWU counter only runs while in standby, so LSI cannot be measured
+// by polling it while awake. Instead: enter standby with a tiny AWU
+// window (prescaler off, AWUWR=LSI_CAL_AWUWR -> wake after 8 LSI cycles),
+// wake on the AWU event, and measure the elapsed SysTick ticks (HCLK/8,
+// known) across the entries. Repeat LSI_CAL_EVENTS times.
+// Returns measured LSI frequency in Hz.
+#define LSI_CAL_EVENTS   8u     // standby entries measured
+#define LSI_CAL_AWUWR    7u     // 8 LSI cycles per entry
 
 static uint32_t lsi_measure_hz( void )
 {
-	// AWU prescaler off, window 63 -> event every 64 LSI cycles
+	uint32_t sys_hz = FUNCONF_SYSTEM_CORE_CLOCK / 8; // SysTick @ HCLK/8
+
+	// AWU prescaler off; window AWUWR -> event after (AWUWR+1) LSI cycles
 	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_OFF0;
-	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
+	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | LSI_CAL_AWUWR;
 	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
 
 	uint32_t t0 = funSysTick32();
 	for( uint32_t e = 0; e < LSI_CAL_EVENTS; e++ )
 	{
-		EXTI->INTFR = EXTI_Line9; // clear pending
-		while( !(EXTI->INTFR & EXTI_Line9) ) // wait for AWU event
-			;
+		EXTI->INTFR = EXTI_Line9;          // clear pending
+		standby_sleep_once();              // enter standby, wake on AWU
+		clock_restore_after_standby();     // back to 48 MHz
+		if( !lowpower_mode_enabled() )
+			break; // host pulled PC1 low during calibration: bail out
+		// bailout if a wake did not happen within ~50 ms (AWU stuck)
+		if( (uint32_t)(funSysTick32() - t0) > 50u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
+			break;
 	}
-	uint32_t dt_ticks = funSysTick32() - t0; // SysTick ticks @ HCLK/8
+	uint32_t dt_ticks = funSysTick32() - t0;
 
 	PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
+	// restore the sleep-time AWU prescaler (LSI/61440) clobbered above
+	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
+	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
 
-	// LSI cycles elapsed = LSI_CAL_EVENTS * 64; seconds elapsed =
-	// dt_ticks / (FUNCONF_SYSTEM_CORE_CLOCK/8). All in 32-bit:
-	// (512 * 6000000) = 3.072e9 < 2^32, so no __udivdi3 needed.
-	uint32_t sys_hz = FUNCONF_SYSTEM_CORE_CLOCK / 8;
-	uint32_t lsi_hz = (LSI_CAL_EVENTS * 64u) * sys_hz / dt_ticks;
+	if( dt_ticks == 0 )
+		return LSI_NOMINAL_HZ;
+	// LSI cycles elapsed = LSI_CAL_EVENTS * (LSI_CAL_AWUWR+1);
+	// seconds elapsed = dt_ticks / sys_hz. 32-bit is enough:
+	// 8 * 8 * 6000000 = 3.84e8 < 2^32, no __udivdi3.
+	uint32_t lsi_hz = (LSI_CAL_EVENTS * (LSI_CAL_AWUWR + 1u)) * sys_hz / dt_ticks;
 	if( lsi_hz < 50000 || lsi_hz > 200000 ) // sanity: datasheet says 100..150 kHz
 		return LSI_NOMINAL_HZ;
 	return lsi_hz;
@@ -347,8 +369,10 @@ static void standby_sleep_once( void )
 	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
 	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
 
+	EXTI->INTFR = EXTI_Line9 | EXTI_Line1; // clear pending before sleeping
 	__WFE();                         // wake on EXTI event (AWU line 9 / PC1 line 1)
 	PFIC->SCTLR &= ~(1 << 2);        // back to sleep mode after wake
+	EXTI->INTFR = EXTI_Line9 | EXTI_Line1; // clear pending after wake
 	// Full clock/peripheral/pin restore is done by the caller via
 	// clock_restore_after_standby() (needs GPIO/AFIO clocks for pin writes).
 }
@@ -756,11 +780,17 @@ int main()
 	uart_pinmux(); // after the blink: PD5 was the programming pin at reset
 	init_exti_wakeup();
 	standby_init(); // LSI + AWU + standby wake sources
-	lsi_hz_measured = lsi_measure_hz(); // calibrate LSI against calibrated HSI/PLL
 
 	// SystemInit() called SetupUART() with TX only; enable the receiver too
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
 	USART1->CTLR1 |= USART_CTLR1_RE;
+
+	// Calibrate LSI against the calibrated HSI/PLL via short standby
+	// entries - but ONLY if the host is not holding PC1 low (WAKE
+	// asserted). If PC1 is low, skip calibration (we may not even enter
+	// standby) so the UART answers immediately after reset.
+	if( lowpower_mode_enabled() )
+		lsi_hz_measured = lsi_measure_hz();
 
 	flash_unlock();
 	log_init();
