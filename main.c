@@ -15,11 +15,12 @@
 // Divider: R_FIXED from PC2 to PC4, NTC from PC4 to GND (REQUIREMENTS.md)
 #define R_FIXED_OHM   10000UL
 
-// Sample log in the upper 8 KB of the 16 KB flash.
-//   0x08002000 (64 B, page 0): auxiliary page, reserved for future
+// Sample log in the upper 12 KB of the 16 KB flash (code is limited to
+// the lower 4 KB by utlog.ld).
+//   0x08001000 (64 B, page 0): auxiliary page, reserved for future
 //                             metadata. NOT written per sample (wear);
 //                             it stays erased (0xFF).
-//   0x08002040..0x08003FFF   : samples, oldest first, one per byte.
+//   0x08001040..0x08003FFF   : samples, oldest first, one per byte.
 // Samples are buffered in RAM and whole 64-byte flash pages are written
 // in bulk (the V003 erases/programs in 64-byte pages).
 //
@@ -27,10 +28,10 @@
 // erased-flash value 0xFF ("negative zero") doubles as the empty marker.
 //   t >= 0  -> byte = t          (0x00..0x7F)
 //   t < 0   -> byte = 255 + t    (0x80..0xFE); 0xFF = empty/invalid
-#define AUX_BASE      0x08002000u // aux page (reserved, kept erased)
+#define AUX_BASE      0x08001000u // aux page (reserved, kept erased)
 #define LOG_BASE      (AUX_BASE + FLASH_PAGE_SIZE)
-#define DATA_FLASH_SIZE 8192u // upper 8 KB of flash reserved for the log
-#define LOG_SIZE      (DATA_FLASH_SIZE - FLASH_PAGE_SIZE) // max samples (8128)
+#define DATA_FLASH_SIZE (12 * 1024u) // upper 12 KB of flash reserved for the log
+#define LOG_SIZE      (DATA_FLASH_SIZE - FLASH_PAGE_SIZE) // max samples (12224)
 #define FLASH_PAGE_SIZE    64u
 #define LOG_EMPTY_MARKER 0xFFu
 
@@ -128,7 +129,7 @@ static void log_init( void )
 	// is the (always zero) fill of page_buf; nothing else to init
 }
 
-// Erase the whole upper 8 KB and reset the log ('R' command).
+// Erase the whole upper 12 KB and reset the log ('R' command).
 // The aux page is erased too and stays 0xFF (reserved).
 static void log_reset( void )
 {
@@ -404,7 +405,7 @@ static void uart_poll( void )
 		cmd_measure();
 	else if( c == 'R' )
 	{
-		// Reset the sample count and erase the upper 8 KB
+		// Reset the sample count and erase the upper 12 KB
 		log_reset();
 		uart_put_str( "OK\r\n" );
 	}

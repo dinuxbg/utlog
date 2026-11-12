@@ -2,15 +2,15 @@
  * logger. Forked from ch32fun/ch32fun/ch32fun.ld (TARGET_MCU_LD == 0
  * branch only, preprocessor conditionals resolved).
  *
- * Only the lower 8 KB of flash is given to the code; the upper 8 KB
- * (0x08002000..0x08003FFF) is the sample log and must never be linked
- * into. If the firmware outgrows 8 KB the link fails.
+ * Only the lower 4 KB of flash is given to the code; the upper 12 KB
+ * (0x08001000..0x08003FFF) is the sample log and must never be linked
+ * into. If the firmware outgrows 4 KB the link fails.
  */
 ENTRY( InterruptVector )
 
 MEMORY
 {
-	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 8K
+	FLASH (rx) : ORIGIN = 0x00000000, LENGTH = 4K
 	RAM (xrw)  : ORIGIN = 0x20000000, LENGTH = 2K
 }
 

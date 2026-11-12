@@ -1,7 +1,7 @@
 # Ultracheap Temperature Logger
 
 ## Overview
-This is C firmware project for the CH32V003 microcontroller. It measures ambient temperature using external NTC resistor every 10 minutes. Samples are stored as signed bytes in the upper 8KB of internal flash. It is controller via UART.
+This is C firmware project for the CH32V003 microcontroller. It measures ambient temperature using external NTC resistor every 10 minutes. Samples are stored as signed bytes in the upper 12KB of internal flash. It is controller via UART.
 
 ## Pin Assignment
 
@@ -25,20 +25,20 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## Flash Memory Map
 
- - CH32V003 has 16 KB flash at 0x08000000. The firmware code is limited to the lower 8 KB by a project-local linker script (utlog.ld, forked from ch32fun's ch32fun.ld); the upper 8 KB, 0x08002000..0x08003FFF (DATA_FLASH_SIZE), is the log and is never linked into.
- - 0x08002000 (AUX_BASE, first 64-byte page): auxiliary page, reserved for future metadata. It is never written per sample (would wear out ~128x faster than data pages) and stays erased (0xFF).
- - 0x08002040..0x08003FFF (LOG_BASE, LOG_SIZE = 8128 bytes): samples, one byte each, oldest first.
+ - CH32V003 has 16 KB flash at 0x08000000. The firmware code is limited to the lower 4 KB by a project-local linker script (utlog.ld, forked from ch32fun's ch32fun.ld); the upper 12 KB, 0x08001000..0x08003FFF (DATA_FLASH_SIZE = 12288), is the log and is never linked into.
+ - 0x08001000 (AUX_BASE, first 64-byte page): auxiliary page, reserved for future metadata. It is never written per sample (would wear out ~192x faster than data pages) and stays erased (0xFF).
+ - 0x08001040..0x08003FFF (LOG_BASE, LOG_SIZE = 12224 bytes): samples, one byte each, oldest first.
  - Encoding: 8-bit ONE'S COMPLEMENT, so the erased value 0xFF ("negative zero") is the empty marker. t >= 0 stored as t (0x00..0x7F), t < 0 stored as 255+t (0x80..0xFE); valid range -127..127 C.
  - The V003 erases/programs flash in 64-byte pages (FLASH_PAGE_SIZE). Samples are buffered in a 64-byte RAM buffer and written in bulk: one whole page per flash_write_page(), no erase on write (each data page is programmed exactly once; erased state comes from log_reset() or factory). The page fill level is derived as sample_count % FLASH_PAGE_SIZE, not stored.
  - On boot, scan the log from LOG_BASE for the first 0xFF (empty) byte to recover the sample count, so logging survives resets. Only whole pages are ever flushed, so this is unambiguous. The count is reset to 0 only by the 'R' command.
- - When all LOG_SIZE bytes are used, stop logging (do not wrap).
+ - When all LOG_SIZE (12224) bytes are used, stop logging (do not wrap).
 
 ## UART Protocol
 
  - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1.
  - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
    - On 'T': 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"), followed by 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: count=3, samples 20, 21, -5 -> "0300" + "1415FB" + CRLF.
-   - On 'R': reset sample count to 0, erase the whole upper 8 KB, send "OK" + CRLF.
+   - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
    - On 'a'-'z': set the sleep interval between samples to ('z' + 2 - C) minutes, i.e. 27 - (C - 'a') minutes (2..27 min); the new interval applies from the next sleep. Send "OK" + CRLF.
    - On 'M': measure the temperature once (without logging) and send it in signed decimal, CRLF terminated (e.g. "-5\r\n", "21\r\n").
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
@@ -56,7 +56,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
  - Build with the ch32fun framework (submodule in ch32fun/). Toolchain prefix on this machine is riscv64-multilib-elf (set PREFIX in the Makefile; ch32fun.mk does not auto-detect it).
  - Plain `make` must build the firmware without errors; use the `build` target (not `flash`, which needs minichlink and attached hardware).
  - ntc_table.h is generated on the host: `gcc -O2 -o tools/gen_ntc_table tools/gen_ntc_table.c -lm && tools/gen_ntc_table > ntc_table.h` (committed to the repo; regenerate only if R25/B/range change). `make` depends on ntc_table.h.
- - The Makefile sets LINKER_SCRIPT:=utlog.ld so code is confined to the lower 8 KB of flash; if the firmware outgrows 8 KB the link fails.
+ - The Makefile sets LINKER_SCRIPT:=utlog.ld so code is confined to the lower 4 KB of flash; if the firmware outgrows 4 KB the link fails.
  - Run "make" after each step below to ensure the project builds without errors. Stop after each step and wait for confirmation that the changes are acceptable.
 
 ## Plan
@@ -69,8 +69,8 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 6. Add code in main to blink LED three times on boot, then leave the LED pin as high-z input.
 7. Add code in main to switch to low-speed and low-power clock source while the main loop sleeps.
 8. After the LED blinks, configure the LED input as edge interrupt with pull-up enabled. On falling edge disable any switching to low-speed clock. On rising edge enable it.
-9. Add code to write each temperature reading in consecutive bytes in the upper 8KB of the internal flash memory. Use signed bytes to represent temperature.
+9. Add code to write each temperature reading in consecutive bytes in the upper 12KB of the internal flash memory. Use signed bytes to represent temperature.
 10. Add code to act on received UART bytes. On receiving 'T' character, send 16-bit little-endian HEX representation of the total number of temperature samples written so far. The send HEX representations of the temperature values.
-11. On receiving 'R' character reset the number of temperature samples and erase the upper 8KB of flash.
+11. On receiving 'R' character reset the number of temperature samples and erase the upper 12KB of flash.
 12. Change the sleep between samples to default to 10 minutes.
 13. On receiving any 'a'-'z' character, change the sleep between samples to ('z' + 2 - C) number of minutes, where C is the received character.
