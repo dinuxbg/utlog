@@ -29,7 +29,9 @@ static void pinmux_init( void )
 	funPinMode( PIN_ADC_REF, GPIO_CFGLR_IN_ANALOG );
 	funPinMode( PIN_ADC_NTC, GPIO_CFGLR_IN_ANALOG );
 
-	// LED output (push-pull) and divider power output, both start low
+	// LED output (push-pull) for the boot blink; after the blink it is
+	// left as high-z input, which the host can pull low externally.
+	// Divider power output starts low.
 	funPinMode( PIN_LED,     GPIO_CFGLR_OUT_10Mhz_PP );
 	funPinMode( PIN_DIV_PWR, GPIO_CFGLR_OUT_10Mhz_PP );
 	funDigitalWrite( PIN_LED,     FUN_LOW );
@@ -102,6 +104,21 @@ static int read_temperature( uint32_t r_ntc )
 	return (int)t;
 }
 
+// Step 6: blink the LED 3 times (500 ms on, 500 ms off, active-low on
+// PC1), then leave the pin as a high-z input so it can be used as a
+// wakeup/button input later.
+static void led_boot_blink( void )
+{
+	for( int i = 0; i < 3; i++ )
+	{
+		funDigitalWrite( PIN_LED, FUN_LOW );  // LED on (drive low)
+		Delay_Ms( 500 );
+		funPinMode( PIN_LED, GPIO_CFGLR_IN_FLOAT ); // release to high-z
+		Delay_Ms( 500 );
+	}
+	funPinMode( PIN_LED, GPIO_CFGLR_IN_FLOAT ); // high-z input
+}
+
 int main()
 {
 	SystemInit();
@@ -109,6 +126,7 @@ int main()
 	funGpioInitAll(); // Enable GPIOs (AFIO, GPIOA, GPIOC, GPIOD)
 	pinmux_init();
 	adc_init();
+	led_boot_blink();
 
 	// SystemInit() called SetupUART() with TX only; enable the receiver too
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
