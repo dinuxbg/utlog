@@ -46,8 +46,8 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
  - On startup the MCU runs from the calibrated HSI RC oscillator at 48 MHz (FUNCONF_USE_HSI, FUNCONF_HSITRIM = 0x10 factory trim, FUNCONF_SYSTEM_CORE_CLOCK = 48000000). The UART baud depends on this clock.
  - Note: on the CH32V003 the LSI (~128 kHz) cannot be selected as system clock; RCC_CFGR0.SW only offers HSI/HSE/PLL. "Low-speed, low-power clock while sleeping" therefore means: PLL off, system clock switched to HSI, then WFI until the next event.
- - Between samples the main loop switches to the low-speed/low-power clock (PLL off, HSI selected) and sleeps with WFI; after wake it restores the 48 MHz PLL clock.
- - PC1 (after the boot blinks) is a high-z input with pull-up, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges enabled in EXTI7_0_IRQHandler: on falling edge a "allow low-speed sleep" flag is cleared (button held -> stay at full speed), on rising edge it is set. The flag is polled by the main loop; the ISR itself does not switch clocks.
+ - Between samples the main loop switches to the low-speed/low-power clock (PLL off, HSI selected), arms the SysTick compare for the whole interval and executes a single WFI per sleep (the 32-bit CNT wraps every ~715 s at the 6 MHz tick, so intervals are slept in chunks of at most 600 s; the default 10 min is one WFI), then restores the 48 MHz PLL clock. The sleep aborts early if PC1 goes low (EXTI edge wakes WFI).
+ - PC1 (after the boot blinks) is a pull-up input, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges enabled; the EXTI7_0_IRQHandler only clears the pending bit - its purpose is to wake WFI. The main loop reads the PC1 level directly: PC1 low (host pulling low while connected) = spin on UART only, no delay, no logging, stay at 48 MHz (UART baud is only correct at the full-speed clock); PC1 high = log one sample and sleep in the low-power clock.
  - PC2 is driven low during sleep to avoid leaking current through the dividers.
 
 ## Build
