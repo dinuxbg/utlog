@@ -21,27 +21,23 @@
 // Divider: NTC from PC2 to PC4, R_FIXED from PC4 to GND (REQUIREMENTS.md)
 #define R_FIXED_OHM   10000UL
 
-// Sample log in the upper 12 KB of the 16 KB flash (code is limited to
-// the lower 4 KB by utlog.ld).
-//   0x08001000 (64 B, page 0, AUX_BASE): auxiliary page. Bytes 0..7 =
-//                             64-bit UNIX epoch UTC (LE), set by the 'S'
-//                             command; written only on 'S' (rare, so no
-//                             wear concern), rest of page stays 0xFF.
-//   0x08001040..0x08003FFF   : samples, oldest first, one per byte.
+// Flash layout: code is limited to the lower 4 KB by utlog.ld; the upper
+// 12 KB is the log area.
+//   AUX_BASE (0x08001000, first 64 B page): struct aux_info (see below)
+//   LOG_BASE..0x08003FFF: samples, oldest first, one byte each
 // Samples are buffered in RAM and whole 64-byte flash pages are written
 // in bulk (the V003 erases/programs in 64-byte pages).
 //
-// Encoding: temperatures are stored as 8-bit ONE'S COMPLEMENT of the
-// value in HALF-DEGREES Celsius (2x degC), giving -63.5..+63.5 C range
-// with 0.5 C resolution; the erased-flash value 0xFF ("negative zero")
-// doubles as the empty marker.
+// Sample encoding: 8-bit ONE'S COMPLEMENT of the temperature in
+// HALF-DEGREES Celsius (2x degC): range -63.5..+63.5 C, 0.5 C resolution.
+// The erased-flash value 0xFF ("negative zero") is the empty marker.
 //   t >= 0  -> byte = t          (0x00..0x7F)
 //   t < 0   -> byte = 255 + t    (0x80..0xFE); 0xFF = empty/invalid
-#define AUX_BASE      0x08001000u // aux page (reserved, kept erased)
+#define FLASH_PAGE_SIZE    64u
+#define AUX_BASE      0x08001000u
 #define LOG_BASE      (AUX_BASE + FLASH_PAGE_SIZE)
 #define DATA_FLASH_SIZE (12 * 1024u) // upper 12 KB of flash reserved for the log
 #define LOG_SIZE      (DATA_FLASH_SIZE - FLASH_PAGE_SIZE) // max samples (12224)
-#define FLASH_PAGE_SIZE    64u
 #define LOG_EMPTY_MARKER 0xFFu
 
 static uint16_t sample_count;   // total samples logged (incl. buffered)
@@ -127,8 +123,7 @@ static void log_write_sample( int t )
 	}
 }
 
-// Write the aux page: 64-bit LE UNIX epoch in bytes 0..7, rest 0xFF.
-// AUX page layout (64 B): struct aux_info, rest 0xFF (erased).
+// AUX page (64 B) layout: struct aux_info, rest 0xFF (erased).
 // The whole struct is cached in SRAM as aux_cached; fields are accessed
 // directly (aux_cached.start_timestamp, aux_cached.name).
 #define AUX_NAME_LEN 16
@@ -178,13 +173,9 @@ static void aux_read( void )
 
 
 
-// Recover epoch and sample count after reset: epoch from the aux page
-// (0xFF.. = never set -> 0), count from the log itself: the log holds
-// whole flushed pages of one's-complement bytes, so scanning for the
-// first empty (0xFF) byte gives the count. The aux page is not used for
-// the count.
+// Recover the sample count after reset: the log holds whole flushed
 // pages of one's-complement bytes, so scanning for the first empty
-// (0xFF) byte gives the count. The aux page is not used for this.
+// (0xFF) byte gives the count. (Epoch/name/interval come from aux_read().)
 static void log_init( void )
 {
 	volatile uint8_t *log = (volatile uint8_t *)LOG_BASE;
@@ -195,8 +186,9 @@ static void log_init( void )
 	// is the (always zero) fill of page_buf; nothing else to init
 }
 
-// Erase the whole upper 12 KB and reset the log ('R' command).
-// The aux page is erased too and stays 0xFF (reserved).
+// Erase the whole upper 12 KB (aux page included) and reset the log
+// ('R' command). Afterwards the aux page reads as erased (magic mismatch
+// on next boot -> defaults).
 static void log_reset( void )
 {
 	for( uint32_t addr = AUX_BASE; addr < AUX_BASE + DATA_FLASH_SIZE; addr += FLASH_PAGE_SIZE )
@@ -204,12 +196,12 @@ static void log_reset( void )
 	sample_count = 0;
 }
 
-// Sleep in STANDBY mode - the only mode where LSI (128 kHz) runs
-// and HSI (which alone draws ~200 uA) is stopped. On the CH32V003 LSI
-// cannot be SYSCLK; in standby all clocks except LSI are stopped, SRAM
-// and registers are retained, and the AWU (clocked by LSI) wakes the
-// chip without a reset. PC1 edges (EXTI line 1) also wake it, so the
-// host pulling PC1 low aborts the sleep immediately.
+// Sleep is STANDBY mode - the only mode where LSI (~128 kHz) runs and
+// HSI (which alone draws ~200 uA) is stopped. On the CH32V003 LSI cannot
+// be SYSCLK; in standby all clocks except LSI are stopped, SRAM and
+// registers are retained, and the AWU (clocked by LSI) wakes the chip
+// without a reset. PC1 edges (EXTI line 1) also wake it, so the host
+// pulling PC1 low aborts the sleep immediately.
 
 // True when the device may enter low-power sleep: PC1 (WAKEUP/LED pin)
 // high, i.e. the host is not pulling it low.
@@ -290,33 +282,30 @@ static void standby_init( void )
 
 static uint32_t lsi_hz_measured = LSI_NOMINAL_HZ; // measured at boot
 
-static void uart_pinmux( void ); // defined below, used by standby_pins_restore
+// USART1 pins, remap 0 (default PD5/PD6). Called after the boot LED blink
+// so PD5 is not driven while the programmer may be attached.
+static void uart_pinmux( void )
+{
+	// TX: alternate-function push-pull; RX: input with pull-up (ODR bit
+	// set selects pull-up in IN_PUPD mode) so an idle or disconnected
+	// line reads as marking, not noise.
+	funPinMode( PIN_UART_TX, GPIO_CFGLR_OUT_10Mhz_AF_PP );
+	funPinMode( PIN_UART_RX, GPIO_CFGLR_IN_PUPD );
+	GPIOD->BSHR = 1 << 6; // pull-up on PD6
+}
 
 // Lowest-current pin config for standby (cf. ch32fun's standby_autowake
 // example, adapted for our circuit):
-//  - all unused pins: pull-up input (no floating digital buffers)
-//  - PC1 (wake) and PD6 (UART RX): pull-up input, so the host pulling
-//    PC1 low / an idle UART line read correctly and draw nothing
-//  - PD5 (UART TX): floating input - driven only while awake
-//  - PA2, PC2, PC4 (divider): ANALOG input with pull-ups OFF, otherwise
-//    the internal pull-ups would feed a DC current through the NTC
-//    divider to GND (~100+ uA). PC2 must not be driven in sleep.
-//  - SWD/SDI pad (PD1): released via SWCFG at runtime (reset restores
-//    SWD, so the chip stays reprogrammable; the debug option byte is
-//    NOT touched).
+//  - all pins pull-up input (no floating digital buffers); nothing is
+//    connected to the UART pins in low-power mode, so their pull-ups
+//    draw no current and give the inputs a defined level
+//  - PA2/PC2/PC4 (divider) analog input, pull-ups OFF: with pull-ups the
+//    ~40 kOhm resistors would feed DC current through NTC + R_FIXED to
+//    GND (~60-100 uA) - the board-specific leak the bare example lacks.
+//  - SWD pad stays enabled (chip remains reprogrammable; the example
+//    measures ~10 uA with SWD on).
 static void standby_pins_lowpower( void )
 {
-	// Pin config for standby: everything pull-up input EXCEPT the
-	// divider pins and UART TX:
-	//  - PA2/PC2/PC4 analog input, pull-ups OFF: with pull-ups the
-	//    ~40k resistors feed DC current through NTC + R_FIXED to GND
-	//    (~60-100 uA) - that is the board-specific leak the bare
-	//    standby_autowake example does not have.
-	//  - UART pins included as pull-up: nothing is connected to them in
-	//    low-power mode, so a pull-up draws no current and the inputs
-	//    have a defined level (same as the example's all-pull-up rule).
-	// SWD pad stays enabled (chip remains reprogrammable; the example
-	// measures 10 uA with SWD on).
 	GPIOA->CFGLR = 0x88888888; GPIOA->BSHR = 0xFFFF;
 	GPIOC->CFGLR = 0x88888888; GPIOC->BSHR = 0xFFFF;
 	GPIOD->CFGLR = 0x88888888; GPIOD->BSHR = 0xFFFF;
@@ -350,14 +339,11 @@ static void standby_pins_restore( void )
 // no reset, registers/SRAM retained).
 static void standby_sleep_once( void )
 {
-	standby_pins_lowpower(); // first: pin writes need the GPIO/AFIO clocks
-	// NOTE: unlike the first attempt, the APB2 clock cut stays REMOVED -
-	// the standby_autowake example leaves them on and reaches 10 uA;
-	// cutting GPIO/AFIO clocks before standby correlated with 300 uA.
+	standby_pins_lowpower(); // pin writes need the GPIO/AFIO clocks
 
-	// Standby entry exactly as in ch32fun's standby_autowake example
-	// (which measures ~10 uA): PDDS + SLEEPDEEP, then WFE via ch32fun's
-	// __WFE() (which sets WFE mode + SEV in PFIC->SCTLR around the wfi).
+	// Standby entry as in ch32fun's standby_autowake example (~10 uA):
+	// PDDS + SLEEPDEEP, then WFE (ch32fun's __WFE sets WFE mode + SEV in
+	// PFIC->SCTLR around the wfi).
 	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
 	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
 
@@ -433,18 +419,6 @@ static void pinmux_init( void )
 	funDigitalWrite( PIN_DIV_PWR, FUN_LOW );
 }
 
-// USART1 pins, remap 0 (default PD5/PD6). Called after the boot LED blink
-// so PD5 is not driven while the programmer may be attached.
-static void uart_pinmux( void )
-{
-	// TX: alternate-function push-pull; RX: input with pull-up (ODR bit
-	// set selects pull-up in IN_PUPD mode) so an idle or disconnected
-	// line reads as marking, not noise.
-	funPinMode( PIN_UART_TX, GPIO_CFGLR_OUT_10Mhz_AF_PP );
-	funPinMode( PIN_UART_RX, GPIO_CFGLR_IN_PUPD );
-	GPIOD->BSHR = 1 << 6; // pull-up on PD6
-}
-
 static void adc_init( void )
 {
 	// ADC clock must stay <= 14 MHz: 48 MHz / 4 = 12 MHz
@@ -453,8 +427,6 @@ static void adc_init( void )
 	RCC->APB2PCENR |= RCC_APB2Periph_ADC1;
 	funAnalogInit(); // sample times, sw trigger, reset cal + calibrate
 }
-
-
 
 // Read both ADC channels and compute R_NTC in ohm.
 // PC2 is driven high before the reads (wait 10 ms for the divider to
@@ -481,15 +453,9 @@ static uint32_t read_ntc( void )
 	return (R_FIXED_OHM * (vpc2 - (uint32_t)adc2)) / (uint32_t)adc2;
 }
 
-// Temperature in deg C from R_NTC (ohm) by linear interpolation in the
-// ntc_table.h lookup table. ntc_r[] is in units of 10 ohm and sorted
-// descending (= temperature ascending), so the two entries bracketing R
-// are successive. Result is clamped to the table range and to -127..127,
-// the range representable in the one's-complement log encoding (0xFF is
-// the empty marker, and -128 would alias +127).
 // Temperature in HALF-degrees C (2x degC) from R_NTC (ohm) by linear
 // interpolation in the ntc_table.h lookup table. ntc_r[] is in units of
-// 10 ohm and sorted descending (= temperature ascending), so the two
+// 100 ohm and sorted descending (= temperature ascending), so the two
 // entries bracketing R are successive. Result is clamped to the table
 // range and to -127..127 half-degrees (one's-complement storage range;
 // 0xFF is the empty marker and -128 would alias +127).
@@ -539,8 +505,7 @@ static void led_boot_blink( void )
 	}
 }
 
-// UART command handling.
-// Send one uppercase hex char (2 chars per byte come from uart_put_hex8).
+// UART TX helpers: one uppercase hex char (uart_put_hex8 = 2 chars/byte).
 static void uart_put_hex4( uint8_t v )
 {
 	const char *h = "0123456789ABCDEF";
@@ -632,9 +597,8 @@ static void cmd_measure( void )
 
 // UART command receiver state machine. Each received byte is appended to
 // rxbuf; rxbuf[0] is the command char. When a command is complete it is
-// handled and rxbuf[0] is reset to 0, ready for the next command.
-// 'S' takes 8 argument bytes (64-bit LE UNIX epoch); rxbuf is 16 bytes so
-// 1 + 8 always fits.
+// handled and the state is reset, ready for the next command.
+// Longest command is 'N': 1 cmd char + 32 hex arg chars.
 struct uart_cmd_state {
 	char rxbuf[33]; // 'N' takes 1 cmd char + 32 hex arg chars
 	int  i; // number of bytes received for the current command
@@ -766,8 +730,8 @@ static void uart_poll( void )
 	}
 }
 
-// PC1 as pull-up input and EXTI line 1 on port C, both edges,
-// so a pin change wakes standby/WFI immediately.
+// PC1 as pull-up input and EXTI line 1 on port C, both edges as an
+// EVENT: a pin change wakes standby (WFE) immediately.
 static void init_exti_wakeup( void )
 {
 	funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD );
