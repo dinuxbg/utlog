@@ -218,6 +218,55 @@ static inline int lowpower_mode_enabled( void )
 	return funDigitalRead( PIN_LED ) != 0;
 }
 
+// Measure the actual LSI frequency relative to the (factory-calibrated,
+// PLL-locked) HSI while awake: run the AWU counter with prescaler off
+// (64 LSI cycles per event) for a few events and count SysTick ticks
+// (HCLK/8 = 6 MHz, known) in between. Returns measured LSI frequency in Hz.
+// LSI is only connected to the PWR/AWU counter internally, so this AWU
+// cross-count against SysTick is the available measurement.
+#define LSI_NOMINAL_HZ   128000u
+#define LSI_CAL_EVENTS   8u     // 8 * 64 = 512 LSI cycles (~4 ms) measured
+
+static uint32_t lsi_measure_hz( void )
+{
+	// AWU prescaler off, window 63 -> event every 64 LSI cycles
+	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_OFF0;
+	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
+	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
+
+	uint32_t t0 = funSysTick32();
+	for( uint32_t e = 0; e < LSI_CAL_EVENTS; e++ )
+	{
+		EXTI->INTFR = EXTI_Line9; // clear pending
+		while( !(EXTI->INTFR & EXTI_Line9) ) // wait for AWU event
+			;
+	}
+	uint32_t dt_ticks = funSysTick32() - t0; // SysTick ticks @ HCLK/8
+
+	PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
+
+	// LSI cycles elapsed = LSI_CAL_EVENTS * 64; seconds elapsed =
+	// dt_ticks / (FUNCONF_SYSTEM_CORE_CLOCK/8). All in 32-bit:
+	// (512 * 6000000) = 3.072e9 < 2^32, so no __udivdi3 needed.
+	uint32_t sys_hz = FUNCONF_SYSTEM_CORE_CLOCK / 8;
+	uint32_t lsi_hz = (LSI_CAL_EVENTS * 64u) * sys_hz / dt_ticks;
+	if( lsi_hz < 50000 || lsi_hz > 200000 ) // sanity: datasheet says 100..150 kHz
+		return LSI_NOMINAL_HZ;
+	return lsi_hz;
+}
+
+// AWU window register value for a desired window in seconds, given the
+// measured LSI frequency: window counts at LSI/61440, AWUWR+1 counts.
+// awu_window_s(w) = (w + 1) * 61440 / lsi_hz
+static uint32_t awu_window_for_seconds( uint32_t seconds, uint32_t lsi_hz )
+{
+	// w = seconds * lsi_hz / 61440 - 1, clamped to 6-bit max 63.
+	// 32-bit is enough: 30 * 150000 = 4.5e6.
+	uint32_t w = (seconds * lsi_hz) / 61440 - 1;
+	if( w > 63 ) w = 63;
+	return w;
+}
+
 // One-time setup of LSI + AWU + standby wake sources.
 static void standby_init( void )
 {
@@ -231,12 +280,15 @@ static void standby_init( void )
 	EXTI->EVENR |= EXTI_Line9;
 	EXTI->FTENR |= EXTI_Line9;
 
-	// AWU time base: LSI / 61440 -> ~2.08 Hz tick; AWUWR=63 -> ~30.3 s max
-	// window per standby entry (see sleep_lowpower).
+	// AWU time base: LSI / 61440 (max prescaler). The actual window per
+	// standby entry is programmed from the measured LSI frequency in
+	// sleep_lowpower() via awu_window_for_seconds().
 	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
 	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
 	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
 }
+
+static uint32_t lsi_hz_measured = LSI_NOMINAL_HZ; // measured at boot
 
 static void uart_pinmux( void ); // defined below, used by standby_pins_restore
 
@@ -344,9 +396,13 @@ static void sleep_lowpower( void )
 	uint32_t remaining_s = (uint32_t)aux_cached.interval_minutes * 60;
 	while( remaining_s && lowpower_mode_enabled() )
 	{
-		standby_sleep_once(); // ~30 s each
-		clock_restore_after_standby();
+		// program the AWU window for this chunk, compensating for the
+		// measured LSI frequency (nominal 128 kHz, real 100..150 kHz)
 		uint32_t chunk = remaining_s > 30 ? 30 : remaining_s;
+		PWR->AWUWR = (PWR->AWUWR & ~AWUWR_MASK) |
+		             awu_window_for_seconds( chunk, lsi_hz_measured );
+		standby_sleep_once();
+		clock_restore_after_standby();
 		remaining_s -= chunk;
 	}
 }
@@ -736,6 +792,7 @@ int main()
 	uart_pinmux(); // after the blink: PD5 was the programming pin at reset
 	init_exti_wakeup();
 	standby_init(); // LSI + AWU + standby wake sources
+	lsi_hz_measured = lsi_measure_hz(); // calibrate LSI against calibrated HSI/PLL
 
 	// SystemInit() called SetupUART() with TX only; enable the receiver too
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
