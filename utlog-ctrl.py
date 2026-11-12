@@ -118,10 +118,13 @@ def main():
     ap.add_argument("--measure", action="store_true", help="send 'M', print temperature")
     ap.add_argument("--interval", type=int, metavar="MIN",
                     help="send 'I' with interval in minutes (1..60)")
+    ap.add_argument("--firmware-revision", action="store_true",
+                    help="send 'V', print firmware revision string")
     args = ap.parse_args()
 
-    if not any([args.reset, args.set_time, args.fetch, args.measure, args.interval]):
-        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval")
+    if not any([args.reset, args.set_time, args.fetch, args.measure,
+                args.interval, args.firmware_revision]):
+        ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--interval/--firmware-revision")
 
     fd = open_port(args.port)
     try:
@@ -144,6 +147,11 @@ def main():
             send(fd, b"M")
             line = read_line(fd)
             print(f"temperature: {line.decode() if line else '??'} C")
+
+        if args.firmware_revision:
+            send(fd, b"V")
+            line = read_line(fd)
+            print(f"firmware revision: {line.decode() if line else '??'}")
 
         if args.fetch:
             epoch, interval, samples = cmd_fetch(fd)

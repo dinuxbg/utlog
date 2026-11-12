@@ -3,6 +3,9 @@ all : build
 TARGET:=main
 
 TARGET_MCU?=CH32V003
+# Firmware revision string, reported by the 'V' UART command
+FW_REVISION:="2026.11"
+EXTRA_CFLAGS+=-DFW_REVISION=\"$(FW_REVISION)\"
 # Toolchain on this machine (ch32fun.mk does not auto-detect this prefix)
 PREFIX?=riscv64-multilib-elf
 # Project-local linker script: code gets only the lower 4K of flash,
