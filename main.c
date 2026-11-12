@@ -14,11 +14,6 @@
 // Divider: R_FIXED from PC2 to PC4, NTC from PC4 to GND (REQUIREMENTS.md)
 #define R_FIXED_OHM   10000UL
 
-// SysTick runs at HCLK/8 = 6 MHz (FUNCONF_SYSTICK_USE_HCLK = 0), so
-// 1 ms = 6000 ticks. Used to re-arm the wake-up timer before sleeping.
-#define SYSTICK_HZ    (FUNCONF_SYSTEM_CORE_CLOCK / 8)
-#define MS_TO_TICKS(ms) ((uint32_t)(ms) * (SYSTICK_HZ / 1000))
-
 // Step 9: sample log in the upper 8 KB of the 16 KB flash.
 //   0x08002000 (64 B, page 0): auxiliary page, reserved for future
 //                             metadata. NOT written per sample (wear);
@@ -142,43 +137,70 @@ static void log_reset( void )
 	sample_count = 0;
 }
 
-// Step 7: switch SYSCLK to the low-power configuration while the main
-// loop sleeps. On the CH32V003 LSI cannot be SYSCLK, so this means PLL
-// off + HSI selected; SysTick wakes us via WFI.
-// Step 8: PC1 level decides the mode - the main loop reads the pin
-// directly; the EXTI interrupt on PC1 (both edges) only serves to wake
-// WFI, no flag is needed.
+// Step 7: sleep in STANDBY mode - the only mode where LSI (128 kHz) runs
+// and HSI (which alone draws ~200 uA) is stopped. On the CH32V003 LSI
+// cannot be SYSCLK; in standby all clocks except LSI are stopped, SRAM
+// and registers are retained, and the AWU (clocked by LSI) wakes the
+// chip without a reset. PC1 edges (EXTI line 1) also wake it, so the
+// host pulling PC1 low aborts the sleep immediately.
+static volatile uint8_t log_interval_minutes = 10; // step 12: default 10 min
 
-static void clock_enter_lowpower( void )
+// True when the device may enter low-power sleep: PC1 (WAKEUP/LED pin)
+// high, i.e. the host is not pulling it low.
+static inline int lowpower_mode_enabled( void )
 {
-	// Re-arm SysTick compare so the next tick wakes us from WFI.
-	// SysTick IRQ (12) lives in PFIC->IENR[0] bit 12.
-	SysTick->CMP  = SysTick->CNT + MS_TO_TICKS( 1000 ); // 1 s wake
-	SysTick->SR   = 0;                                  // clear CNTIF
-	SysTick->CTLR |= SYSTICK_CTLR_STIE;
-	PFIC->IENR[0]  = 1u << 12;                          // enable SysTick IRQ
-
-	RCC->CFGR0 = (RCC->CFGR0 & ~RCC_SW) | RCC_SW_HSI;   // SYSCLK = HSI
-	while( (RCC->CFGR0 & RCC_SWS) != RCC_SWS_HSI );
-	RCC->CTLR &= ~RCC_PLLON;                            // PLL off
+	return funDigitalRead( PIN_LED ) != 0;
 }
 
-// Restore the 48 MHz PLL clock after wake.
-static void clock_exit_lowpower( void )
+// One-time setup of LSI + AWU + standby wake sources.
+static void standby_init( void )
 {
+	RCC->APB1PCENR |= RCC_APB1Periph_PWR;
+
+	// Enable LSI and wait for it to stabilize
+	RCC->RSTSCKR |= RCC_LSION;
+	while( (RCC->RSTSCKR & RCC_LSIRDY) == 0 );
+
+	// AWU event on EXTI line 9, falling edge (the AWU pulses it)
+	EXTI->EVENR |= EXTI_Line9;
+	EXTI->FTENR |= EXTI_Line9;
+
+	// AWU time base: LSI / 61440 -> ~2.08 Hz tick; AWUWR=63 -> ~30.3 s max
+	// window per standby entry (see sleep_lowpower).
+	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
+	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
+	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
+}
+
+// Enter standby for up to one AWU window (~30 s). Wake sources: AWU
+// (EXTI line 9) or PC1 edge (EXTI line 1). Returns after wake; clock is
+// HSI again (standby wake switches to HSI, no reset).
+static void standby_sleep_once( void )
+{
+	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
+	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
+	__WFI();
+	PFIC->SCTLR &= ~(1 << 2);        // back to sleep mode after wake
+}
+
+// Sleep log_interval_minutes minutes in standby (LSI/AWU clocked).
+// One standby entry covers at most ~30.3 s (AWU window), so longer
+// intervals are a loop of standby entries; PC1 low aborts immediately.
+// After wake the system clock is HSI; restore the 48 MHz PLL.
+static void sleep_lowpower( void )
+{
+	uint32_t remaining_s = (uint32_t)log_interval_minutes * 60;
+	while( remaining_s && lowpower_mode_enabled() )
+	{
+		standby_sleep_once(); // ~30 s each
+		uint32_t chunk = remaining_s > 30 ? 30 : remaining_s;
+		remaining_s -= chunk;
+	}
+	// Restore 48 MHz PLL (standby wake left SYSCLK on HSI)
 	RCC->CTLR |= RCC_PLLON;
 	while( (RCC->CTLR & RCC_PLLRDY) == 0 );
 	RCC->CFGR0 = (RCC->CFGR0 & ~RCC_SW) | RCC_SW_PLL;
 	while( (RCC->CFGR0 & RCC_SWS) != RCC_SWS_PLL );
-}
-
-// Sleep ~1 s in low-power clock, then restore full speed. PC1 edges
-// (EXTI) also wake WFI, aborting the sleep early when the host connects.
-static void sleep_lowpower( void )
-{
-	clock_enter_lowpower();
-	__WFI(); // wake on SysTick tick or PC1 edge
-	clock_exit_lowpower();
 }
 
 void SysTick_Handler( void )
@@ -197,6 +219,13 @@ void EXTI7_0_IRQHandler( void )
 
 static void pinmux_init( void )
 {
+	// All unused pins to pull-up input first, so no floating digital
+	// input buffer can draw current in standby. Used pins are then
+	// reconfigured below.
+	GPIOA->CFGLR = 0x88888888; GPIOA->BSHR = 0xFFFF;
+	GPIOC->CFGLR = 0x88888888; GPIOC->BSHR = 0xFFFF;
+	GPIOD->CFGLR = 0x88888888; GPIOD->BSHR = 0xFFFF;
+
 	// USART1 TX: alternate-function push-pull, RX: input with pull-up
 	// (ODR bit set selects pull-up in IN_PUPD mode) so an idle or
 	// disconnected line reads as marking, not noise.
@@ -385,6 +414,7 @@ int main()
 	adc_init();
 	led_boot_blink();
 	init_exti_wakeup();
+	standby_init(); // LSI + AWU + standby wake sources (step 7)
 
 	// SystemInit() called SetupUART() with TX only; enable the receiver too
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
@@ -395,7 +425,7 @@ int main()
 
 	while(1)
 	{
-		if( !funDigitalRead( PIN_LED ) )
+		if( !lowpower_mode_enabled() )
 		{
 			// PC1 held low by the host: stay at full 48 MHz clock (UART
 			// baud is only correct there) and only service the UART.
@@ -405,6 +435,6 @@ int main()
 		}
 
 		log_write_sample( read_temperature( read_ntc() ) );
-		sleep_lowpower(); // step 7: ~1 s sleep in low-power clock
+		sleep_lowpower(); // step 7/12: sleep the interval in low-power clock
 	}
 }
