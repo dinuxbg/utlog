@@ -5,7 +5,7 @@ Standard library only (serial port via pyserial is NOT stdlib, so this
 tool talks to the firmware through a /dev/ttyUSB* device using plain
 os.open/read/write, 8N1 at 115200 - the firmware has a fixed baud rate).
 
-Protocol (see REQUIREMENTS.md), all multi-byte values MSB-first hex:
+Protocol, all multi-byte values MSB-first hex:
   host holds the WAKEUP pin (PC1) low while connected.
   'T' -> 16 hex epoch + 2 hex interval(min) + 4 hex count + 2 hex per
          sample (signed char, half-degrees C) + CRLF

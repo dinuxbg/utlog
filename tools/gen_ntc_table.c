@@ -12,7 +12,7 @@
  *     gcc -O2 -o tools/gen_ntc_table tools/gen_ntc_table.c -lm
  *     tools/gen_ntc_table > ntc_table.h
  *
- * Optional arguments (defaults match REQUIREMENTS.md):
+ * Optional arguments (defaults per the firmware design):
  *     argv[1] R25   [ohm]   default 10000
  *     argv[2] B     [-]     default 3380
  *     argv[3] Tmin  [C]     default -65 (covers the -63.5 C storage limit)

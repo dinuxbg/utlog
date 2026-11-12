@@ -5,7 +5,7 @@ an NTC thermistor every 10 minutes, stores each reading as a signed byte in
 the upper part of the internal flash, sleeps in standby mode (LSI-clocked) in
 between, and is controlled over UART.
 
-See [REQUIREMENTS.md](REQUIREMENTS.md) for pins, the UART protocol (T/R/S/I/M),
+See [DESIGN.md](DESIGN.md) for pins, the UART protocol (T/R/S/I/M),
 flash layout and all other details.
 
 ## Build & flash
