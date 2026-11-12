@@ -17,9 +17,10 @@
 
 // Sample log in the upper 12 KB of the 16 KB flash (code is limited to
 // the lower 4 KB by utlog.ld).
-//   0x08001000 (64 B, page 0): auxiliary page, reserved for future
-//                             metadata. NOT written per sample (wear);
-//                             it stays erased (0xFF).
+//   0x08001000 (64 B, page 0, AUX_BASE): auxiliary page. Bytes 0..7 =
+//                             64-bit UNIX epoch UTC (LE), set by the 'S'
+//                             command; written only on 'S' (rare, so no
+//                             wear concern), rest of page stays 0xFF.
 //   0x08001040..0x08003FFF   : samples, oldest first, one per byte.
 // Samples are buffered in RAM and whole 64-byte flash pages are written
 // in bulk (the V003 erases/programs in 64-byte pages).
@@ -116,7 +117,33 @@ static void log_write_sample( int t )
 	}
 }
 
-// Recover the sample count after reset: the log holds whole flushed
+// Write the aux page: 64-bit LE UNIX epoch in bytes 0..7, rest 0xFF.
+static void aux_write( uint64_t epoch )
+{
+	uint8_t buf[FLASH_PAGE_SIZE];
+	for( int i = 0; i < FLASH_PAGE_SIZE; i++ )
+		buf[i] = 0xFF;
+	for( int i = 0; i < 8; i++ )
+		buf[i] = (uint8_t)(epoch >> (8 * i));
+	flash_erase_page( AUX_BASE );
+	flash_write_page( AUX_BASE, buf );
+}
+
+// Read the 64-bit LE UNIX epoch from the aux page (0 if never set).
+static uint64_t aux_read_epoch( void )
+{
+	volatile uint8_t *aux = (volatile uint8_t *)AUX_BASE;
+	uint64_t epoch = 0;
+	for( int i = 7; i >= 0; i-- )
+		epoch = (epoch << 8) | aux[i];
+	return epoch == 0xFFFFFFFFFFFFFFFFull ? 0 : epoch;
+}
+
+// Recover epoch and sample count after reset: epoch from the aux page
+// (0xFF.. = never set -> 0), count from the log itself: the log holds
+// whole flushed pages of one's-complement bytes, so scanning for the
+// first empty (0xFF) byte gives the count. The aux page is not used for
+// the count.
 // pages of one's-complement bytes, so scanning for the first empty
 // (0xFF) byte gives the count. The aux page is not used for this.
 static void log_init( void )
@@ -350,16 +377,25 @@ static void uart_put_str( const char *s )
 	}
 }
 
-// 'T' reply: 4 hex chars = sample count as 16-bit little-endian
-// (low byte first), then 2 hex chars per sample, oldest first, CRLF
-// terminated. Samples are sent as SIGNED CHAR (two's complement) in hex,
-// e.g. -5 C -> "FB"; the host never sees the internal one's-complement
-// storage encoding. Flushed samples are decoded from flash, the not yet
-// flushed tail (sample_count % FLASH_PAGE_SIZE bytes) from page_buf.
+static void uart_put_hex64_le( uint64_t v )
+{
+	for( int i = 0; i < 8; i++ )
+		uart_put_hex8( (uint8_t)(v >> (8 * i)) );
+}
+
+// 'T' reply: 16 hex chars = 64-bit UNIX epoch (bytes little-endian on the
+// wire, i.e. low byte first) as stored in AUX, then 4 hex chars = sample
+// count as 16-bit little-endian, then 2 hex chars per sample, oldest
+// first, CRLF terminated. Samples are sent as SIGNED CHAR (two's
+// complement) in hex, e.g. -5 C -> "FB"; the host never sees the internal
+// one's-complement storage encoding. Flushed samples are decoded from
+// flash, the not yet flushed tail (sample_count % FLASH_PAGE_SIZE bytes)
+// from page_buf.
 static void cmd_send_log( void )
 {
 	uint16_t flushed = sample_count - (sample_count % FLASH_PAGE_SIZE);
 
+	uart_put_hex64_le( aux_read_epoch() );        // epoch, LE
 	uart_put_hex8( sample_count & 0xFF );        // count, LE: low byte
 	uart_put_hex8( (sample_count >> 8) & 0xFF );  // count, LE: high byte
 	for( uint16_t i = 0; i < flushed; i++ )
@@ -391,30 +427,101 @@ static void cmd_measure( void )
 	uart_put_str( buf );
 }
 
-// Poll UART RX and dispatch commands ('T': log, 'R': reset,
-// 'a'-'z': interval, 'M': measure now). Called from the main loop.
-static void uart_poll( void )
-{
-	if( (USART1->STATR & USART_STATR_RXNE) == 0 )
-		return;
-	uint8_t c = (uint8_t)USART1->DATAR;
+// UART command receiver state machine. Each received byte is appended to
+// rxbuf; rxbuf[0] is the command char. When a command is complete it is
+// handled and rxbuf[0] is reset to 0, ready for the next command.
+// 'S' takes 8 argument bytes (64-bit LE UNIX epoch); rxbuf is 16 bytes so
+// 1 + 8 always fits.
+struct uart_cmd_state {
+	char rxbuf[16];
+	int  i; // number of bytes received for the current command
+} uart_cmd;
 
-	if( c == 'T' )
-		cmd_send_log();
-	else if( c == 'M' )
-		cmd_measure();
-	else if( c == 'R' )
+static void uart_cmd_reset( void )
+{
+	uart_cmd.rxbuf[0] = 0;
+	uart_cmd.i = 0;
+}
+
+// One hex char -> value 0..15, or -1 if not a hex digit.
+static int hexval( char c )
+{
+	if( c >= '0' && c <= '9' ) return c - '0';
+	if( c >= 'a' && c <= 'f' ) return c - 'a' + 10;
+	if( c >= 'A' && c <= 'F' ) return c - 'A' + 10;
+	return -1;
+}
+
+// Handle the command in uart_cmd.rxbuf. Each case calls uart_cmd_reset()
+// itself when the command is complete; 'S' and 'I' wait for their args.
+static void uart_cmd_handle( void )
+{
+	switch( uart_cmd.rxbuf[0] )
 	{
+	case 'T':
+		cmd_send_log();
+		uart_cmd_reset();
+		break;
+	case 'M':
+		cmd_measure();
+		uart_cmd_reset();
+		break;
+	case 'R':
 		// Reset the sample count and erase the upper 12 KB
 		log_reset();
 		uart_put_str( "OK\r\n" );
+		uart_cmd_reset();
+		break;
+	case 'S':
+		// args: 8 bytes, 64-bit LE UNIX epoch UTC
+		if( uart_cmd.i == 1 + 8 )
+		{
+			uint64_t epoch = 0;
+			for( int k = 7; k >= 0; k-- )
+				epoch = (epoch << 8) | (uint8_t)uart_cmd.rxbuf[1 + k];
+			aux_write( epoch ); // persist to the aux page
+			uart_put_str( "OK\r\n" );
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	case 'I':
+		// args: 2 hex chars = interval in minutes, only 1..60 valid
+		if( uart_cmd.i == 1 + 2 )
+		{
+			int hi = hexval( uart_cmd.rxbuf[1] );
+			int lo = hexval( uart_cmd.rxbuf[2] );
+			int v = (hi >= 0 && lo >= 0) ? ((hi << 4) | lo) : -1;
+			if( v >= 1 && v <= 60 )
+			{
+				// Applies from the next sleep.
+				log_interval_minutes = (uint8_t)v;
+				uart_put_str( "OK\r\n" );
+			}
+			// invalid value: ignore without reply
+			uart_cmd_reset();
+		}
+		break; // otherwise: need more arg bytes
+	default:
+		// unknown commands are ignored
+		uart_cmd_reset();
+		break;
 	}
-	else if( c >= 'a' && c <= 'z' )
+}
+
+// Poll UART RX and run the command state machine. Called from the main loop.
+static void uart_poll( void )
+{
+	while( (USART1->STATR & USART_STATR_RXNE) != 0 )
 	{
-		// Sleep interval = ('z' + 2 - C) minutes = 2..27 min.
-		// Applies from the next sleep.
-		log_interval_minutes = (uint8_t)('z' + 2 - c);
-		uart_put_str( "OK\r\n" );
+		char c = (char)USART1->DATAR;
+		// i == 0 writes rxbuf[0], i.e. the command char slot
+		if( uart_cmd.i < (int)sizeof(uart_cmd.rxbuf) )
+		{
+			uart_cmd.rxbuf[uart_cmd.i] = c;
+			uart_cmd.i++;
+		}
+
+		uart_cmd_handle();
 	}
 }
 

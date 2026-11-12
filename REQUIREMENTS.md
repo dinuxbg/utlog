@@ -26,7 +26,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 ## Flash Memory Map
 
  - CH32V003 has 16 KB flash at 0x08000000. The firmware code is limited to the lower 4 KB by a project-local linker script (utlog.ld, forked from ch32fun's ch32fun.ld); the upper 12 KB, 0x08001000..0x08003FFF (DATA_FLASH_SIZE = 12288), is the log and is never linked into.
- - 0x08001000 (AUX_BASE, first 64-byte page): auxiliary page, reserved for future metadata. It is never written per sample (would wear out ~192x faster than data pages) and stays erased (0xFF).
+ - 0x08001000 (AUX_BASE, first 64-byte page): auxiliary page. Bytes 0..7 = 64-bit UNIX epoch UTC, little-endian, set only by the 'S' command (rare, so no wear concern); the rest of the page stays erased (0xFF). Read back at boot; 0xFF.. = never set.
  - 0x08001040..0x08003FFF (LOG_BASE, LOG_SIZE = 12224 bytes): samples, one byte each, oldest first.
  - Encoding: 8-bit ONE'S COMPLEMENT, so the erased value 0xFF ("negative zero") is the empty marker. t >= 0 stored as t (0x00..0x7F), t < 0 stored as 255+t (0x80..0xFE); valid range -127..127 C.
  - The V003 erases/programs flash in 64-byte pages (FLASH_PAGE_SIZE). Samples are buffered in a 64-byte RAM buffer and written in bulk: one whole page per flash_write_page(), no erase on write (each data page is programmed exactly once; erased state comes from log_reset() or factory). The page fill level is derived as sample_count % FLASH_PAGE_SIZE, not stored.
@@ -37,10 +37,11 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
  - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1.
  - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
-   - On 'T': 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"), followed by 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: count=3, samples 20, 21, -5 -> "0300" + "1415FB" + CRLF.
+   - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX, bytes little-endian on the wire (low byte first); then 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: epoch=0x0102030405060708, count=3, samples 20, 21, -5 -> "0807060504030201" + "0300" + "1415FB" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
-   - On 'a'-'z': set the sleep interval between samples to ('z' + 2 - C) minutes, i.e. 27 - (C - 'a') minutes (2..27 min); the new interval applies from the next sleep. Send "OK" + CRLF.
+   - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
    - On 'M': measure the temperature once (without logging) and send it in signed decimal, CRLF terminated (e.g. "-5\r\n", "21\r\n").
+   - On 'S': the next 8 received bytes are the 64-bit UNIX epoch UTC, little-endian; stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 8th byte.
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
 
 ## Power Management
@@ -73,4 +74,4 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 10. Add code to act on received UART bytes. On receiving 'T' character, send 16-bit little-endian HEX representation of the total number of temperature samples written so far. The send HEX representations of the temperature values.
 11. On receiving 'R' character reset the number of temperature samples and erase the upper 12KB of flash.
 12. Change the sleep between samples to default to 10 minutes.
-13. On receiving any 'a'-'z' character, change the sleep between samples to ('z' + 2 - C) number of minutes, where C is the received character.
+13. On receiving 'I' followed by 2 hex chars, change the sleep between samples to that number of minutes (only 1..60 accepted).
