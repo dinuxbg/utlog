@@ -147,7 +147,9 @@ def main():
         if args.set_time:
             now = int(time.time())
             cmd_simple(fd, "S" + f"{now:016X}")
-            print(f"time set to {now} ({datetime.datetime.fromtimestamp(now, datetime.timezone.utc)} UTC)")
+            print(f"time set to {now} "
+                  f"({datetime.datetime.fromtimestamp(now, datetime.timezone.utc)} UTC, "
+                  f"{datetime.datetime.fromtimestamp(now)} local)")
 
         if args.interval is not None:
             if not 1 <= args.interval <= 60:
@@ -173,7 +175,8 @@ def main():
         if args.fetch:
             epoch, interval, name_bytes, samples = cmd_fetch(fd)
             name = validate_name(name_bytes)
-            base = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
+            # protocol carries UTC epoch; CSV shows local time
+            base = datetime.datetime.fromtimestamp(epoch)  # local time, naive
             with open(args.fetch, "w", newline="") as f:
                 f.write(f"# node: {name}\n")
                 f.write("timestamp,temp_C\n")

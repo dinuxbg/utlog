@@ -62,7 +62,7 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## Host tool
 
- - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T'; CSV gets a `# node: <name>` comment line - the name from 'T' is UTF-8-decoded with invalid bytes replaced by '_' - plus `timestamp,temp_C` rows with timestamps reconstructed as epoch + i*interval), `--measure` ('M'), `--interval MIN` ('I'), `--name NAME` ('N', 16-byte name as 32 hex), `--firmware-revision` ('V'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
+ - `utlog-ctrl.py` (Python 3, standard library only - talks to the serial port via os/termios, no pyserial): `--reset` ('R'), `--set-time` ('S' with current UTC epoch), `--fetch OUT.csv` ('T'; CSV gets a `# node: <name>` comment line - the name from 'T' is UTF-8-decoded with invalid bytes replaced by '_' - plus `timestamp,temp_C` rows; the wire protocol stays UTC epoch, but CSV timestamps are reconstructed as epoch + i*interval and rendered in LOCAL time), `--measure` ('M'), `--interval MIN` ('I'), `--name NAME` ('N', 16-byte name as 32 hex), `--firmware-revision` ('V'). Default port /dev/ttyUSB0. The host must hold the WAKEUP pin (PC1) low while connected.
 
 ## Build
 
