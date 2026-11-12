@@ -38,13 +38,13 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 ## UART Protocol
 
  - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1. The USART1 pin mux is applied only after the boot LED blink: PD5 doubles as the programming pin, so it stays an undriven pull-up input for the blink window after reset.
- - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
-   - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX, bytes little-endian on the wire (low byte first); then 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: epoch=0x0102030405060708, count=3, samples 20, 21, -5 -> "0807060504030201" + "0300" + "1415FB" + CRLF.
+ - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF. All multi-byte values (command args and reply fields) are HEX with the MOST SIGNIFICANT nibble first.
+   - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX; then 4 hex chars = total number of samples (16-bit, e.g. count 0x0123 -> "0123"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: epoch=0x0102030405060708, count=3, samples 20, 21, -5 -> "0102030405060708" + "0003" + "1415FB" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
    - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
    - On 'M': measure the temperature once (without logging) and send it in signed decimal, CRLF terminated (e.g. "-5\r\n", "21\r\n").
-   - On 'S': the next 8 received bytes are the 64-bit UNIX epoch UTC, little-endian; stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 8th byte.
-   - On 'D': diagnostic reply, 4 hex chars + CRLF: PWR->CSR (bit1 SBF = really entered standby on last wake, bit0 WUF), then the USER option byte high byte (bit 0x10 = debug module enabled).
+   - On 'S': the next 16 received chars are the 64-bit UNIX epoch UTC as HEX, most significant nibble first (e.g. epoch 0x0102030405060708 -> "0102030405060708"); stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 16th char. Invalid hex is ignored without reply.
+
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
 
 ## Power Management

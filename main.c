@@ -463,27 +463,33 @@ static void uart_put_str( const char *s )
 	}
 }
 
-static void uart_put_hex64_le( uint64_t v )
+// Multi-byte values go on the wire as HEX, most significant nibble first.
+static void uart_put_hex16( uint16_t v )
 {
-	for( int i = 0; i < 8; i++ )
-		uart_put_hex8( (uint8_t)(v >> (8 * i)) );
+	uart_put_hex8( (uint8_t)(v >> 8) );
+	uart_put_hex8( (uint8_t)(v & 0xFF) );
 }
 
-// 'T' reply: 16 hex chars = 64-bit UNIX epoch (bytes little-endian on the
-// wire, i.e. low byte first) as stored in AUX, then 4 hex chars = sample
-// count as 16-bit little-endian, then 2 hex chars per sample, oldest
-// first, CRLF terminated. Samples are sent as SIGNED CHAR (two's
-// complement) in hex, e.g. -5 C -> "FB"; the host never sees the internal
-// one's-complement storage encoding. Flushed samples are decoded from
-// flash, the not yet flushed tail (sample_count % FLASH_PAGE_SIZE bytes)
-// from page_buf.
+static void uart_put_hex64( uint64_t v )
+{
+	for( int i = 7; i >= 0; i-- )
+		uart_put_hex8( (uint8_t)(v >> (4 * i * 2)) );
+}
+
+// 'T' reply, CRLF terminated, all multi-byte values as HEX MSB-first:
+//   16 hex chars = 64-bit UNIX epoch from AUX
+//   4 hex chars  = sample count (16-bit)
+//   then 2 hex chars per sample, oldest first, as SIGNED CHAR (two's
+//   complement) in hex, e.g. -5 C -> "FB"; the host never sees the
+//   internal one's-complement storage encoding. Flushed samples are
+//   decoded from flash, the not yet flushed tail
+//   (sample_count % FLASH_PAGE_SIZE bytes) from page_buf.
 static void cmd_send_log( void )
 {
 	uint16_t flushed = sample_count - (sample_count % FLASH_PAGE_SIZE);
 
-	uart_put_hex64_le( aux_read_epoch() );        // epoch, LE
-	uart_put_hex8( sample_count & 0xFF );        // count, LE: low byte
-	uart_put_hex8( (sample_count >> 8) & 0xFF );  // count, LE: high byte
+	uart_put_hex64( aux_read_epoch() );           // epoch, MSB-first hex
+	uart_put_hex16( sample_count );               // count, MSB-first hex
 	for( uint16_t i = 0; i < flushed; i++ )
 	{
 		uint8_t raw = ((volatile uint8_t *)LOG_BASE)[i];
@@ -519,7 +525,7 @@ static void cmd_measure( void )
 // 'S' takes 8 argument bytes (64-bit LE UNIX epoch); rxbuf is 16 bytes so
 // 1 + 8 always fits.
 struct uart_cmd_state {
-	char rxbuf[16];
+	char rxbuf[17]; // 'S' takes 1 cmd char + 16 hex arg chars
 	int  i; // number of bytes received for the current command
 } uart_cmd;
 
@@ -559,14 +565,23 @@ static void uart_cmd_handle( void )
 		uart_cmd_reset();
 		break;
 	case 'S':
-		// args: 8 bytes, 64-bit LE UNIX epoch UTC
-		if( uart_cmd.i == 1 + 8 )
+		// args: 16 hex chars = 64-bit UNIX epoch UTC (MSB first)
+		if( uart_cmd.i == 1 + 16 )
 		{
 			uint64_t epoch = 0;
-			for( int k = 7; k >= 0; k-- )
-				epoch = (epoch << 8) | (uint8_t)uart_cmd.rxbuf[1 + k];
-			aux_write( epoch ); // persist to the aux page
-			uart_put_str( "OK\r\n" );
+			int valid = 1;
+			for( int k = 0; k < 16; k++ )
+			{
+				int h = hexval( uart_cmd.rxbuf[1 + k] );
+				if( h < 0 ) { valid = 0; break; }
+				epoch = (epoch << 4) | (uint64_t)h;
+			}
+			if( valid )
+			{
+				aux_write( epoch ); // persist to the aux page
+				uart_put_str( "OK\r\n" );
+			}
+			// invalid hex: ignore without reply
 			uart_cmd_reset();
 		}
 		break; // otherwise: need more arg bytes
