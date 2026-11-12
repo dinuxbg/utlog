@@ -20,6 +20,129 @@
 #define SYSTICK_HZ    (FUNCONF_SYSTEM_CORE_CLOCK / 8)
 #define MS_TO_TICKS(ms) ((uint32_t)(ms) * (SYSTICK_HZ / 1000))
 
+// Step 9: sample log in the upper 8 KB of the 16 KB flash.
+//   0x08002000 (64 B, page 0): auxiliary page, reserved for future
+//                             metadata. NOT written per sample (wear);
+//                             it stays erased (0xFF).
+//   0x08002040..0x08003FFF   : samples, oldest first, one per byte.
+// Samples are buffered in RAM and whole 64-byte flash pages are written
+// in bulk (the V003 erases/programs in 64-byte pages).
+//
+// Encoding: temperatures are stored as 8-bit ONE'S COMPLEMENT, so the
+// erased-flash value 0xFF ("negative zero") doubles as the empty marker.
+//   t >= 0  -> byte = t          (0x00..0x7F)
+//   t < 0   -> byte = 255 + t    (0x80..0xFE); 0xFF = empty/invalid
+#define AUX_BASE      0x08002000u // aux page (reserved, kept erased)
+#define LOG_BASE      (AUX_BASE + FLASH_PAGE_SIZE)
+#define DATA_FLASH_SIZE 8192u // upper 8 KB of flash reserved for the log
+#define LOG_SIZE      (DATA_FLASH_SIZE - FLASH_PAGE_SIZE) // max samples (8128)
+#define FLASH_PAGE_SIZE    64u
+#define LOG_EMPTY_MARKER 0xFFu
+
+static uint16_t sample_count;   // total samples logged (incl. buffered)
+static uint8_t  page_buf[FLASH_PAGE_SIZE]; // RAM buffer for the current page;
+// fill level is always sample_count % FLASH_PAGE_SIZE, not stored separately
+
+static uint8_t temp_to_byte( int t ) // one's complement, t in -127..127
+{
+	return (t < 0) ? (uint8_t)(255 + t) : (uint8_t)t;
+}
+
+static int byte_to_temp( uint8_t b ) // inverse of temp_to_byte
+{
+	if( b == LOG_EMPTY_MARKER ) return 0; // empty marker (caller checks first)
+	if( b <= 0x7F )      return (int)b;
+	return (int)b - 255;
+}
+
+static void flash_unlock( void )
+{
+	FLASH->KEYR     = FLASH_KEY1;
+	FLASH->KEYR     = FLASH_KEY2;
+	FLASH->MODEKEYR = FLASH_KEY1; // unlock programming
+	FLASH->MODEKEYR = FLASH_KEY2;
+}
+
+static void flash_wait( void )
+{
+	while( FLASH->STATR & FLASH_STATR_BSY );
+}
+
+static void flash_erase_page( uint32_t addr )
+{
+	FLASH->CTLR  = CR_PAGE_ER;
+	FLASH->ADDR  = addr;
+	FLASH->CTLR  = CR_STRT_Set | CR_PAGE_ER;
+	flash_wait();
+	FLASH->CTLR &= ~CR_PAGE_ER;
+}
+
+// Program one whole FLASH_PAGE_SIZE-byte page from buf (FLASH_PAGE_SIZE/4 words).
+static void flash_write_page( uint32_t addr, const uint8_t *buf )
+{
+	FLASH->CTLR  = CR_PAGE_PG;
+	FLASH->CTLR  = CR_BUF_RST | CR_PAGE_PG;
+	FLASH->ADDR  = addr;
+	flash_wait();
+	uint32_t *dst = (uint32_t *)addr; // page-aligned flash address
+	for( int i = 0; i < (int)(FLASH_PAGE_SIZE / sizeof(uint32_t)); i++ )
+	{
+		// buf is uint8_t*, possibly not 32-bit aligned, and rv32ec traps
+		// on unaligned access: assemble the word byte-wise (LE).
+		const uint8_t *p = buf + 4 * i;
+		uint32_t w = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+		             ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+		dst[i] = w;
+		FLASH->CTLR = CR_PAGE_PG | CR_BUF_LOAD;
+		flash_wait();
+	}
+	FLASH->CTLR = CR_PAGE_PG | CR_STRT_Set; // commit page
+	flash_wait();
+	FLASH->CTLR &= ~CR_PAGE_PG;
+}
+
+// Append one sample to the RAM buffer; when the buffer holds a full page,
+// write it to flash as one bulk page write. No erase here: every data
+// page is programmed exactly once, and pages are erased (0xFF) by
+// log_reset()/factory state, so programming 1->0 works as-is.
+static void log_write_sample( int t )
+{
+	if( sample_count >= LOG_SIZE )
+		return; // log full: stop logging (REQUIREMENTS.md)
+
+	uint8_t page_fill = sample_count % FLASH_PAGE_SIZE;
+	page_buf[page_fill] = temp_to_byte( t );
+	sample_count++;
+	if( page_fill + 1 == FLASH_PAGE_SIZE )
+	{
+		uint32_t addr = LOG_BASE + (uint32_t)(sample_count - FLASH_PAGE_SIZE);
+		flash_write_page( addr, page_buf );
+	}
+}
+
+// Recover the sample count after reset: the log holds whole flushed
+// pages of one's-complement bytes, so scan for the first empty (0xFF)
+// byte - per page start first, then within that page (robust even if a
+// partial page ever gets flushed). The aux page is not used for this.
+static void log_init( void )
+{
+	volatile uint8_t *log = (volatile uint8_t *)LOG_BASE;
+	sample_count = 0;
+	while( sample_count < LOG_SIZE && log[sample_count] != LOG_EMPTY_MARKER )
+		sample_count++;
+	// only whole pages are ever flushed, so sample_count % FLASH_PAGE_SIZE
+	// is the (always zero) fill of page_buf; nothing else to init
+}
+
+// Erase the whole upper 8 KB and reset the log ('R' command, step 11).
+// The aux page is erased too and stays 0xFF (reserved).
+static void log_reset( void )
+{
+	for( uint32_t addr = AUX_BASE; addr < AUX_BASE + DATA_FLASH_SIZE; addr += FLASH_PAGE_SIZE )
+		flash_erase_page( addr );
+	sample_count = 0;
+}
+
 // Step 7: switch SYSCLK to the low-power configuration while the main
 // loop sleeps. On the CH32V003 LSI cannot be SYSCLK, so this means PLL
 // off + HSI selected; SysTick is re-armed so it wakes us via WFI.
@@ -216,13 +339,18 @@ int main()
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
 	USART1->CTLR1 |= USART_CTLR1_RE;
 
-	printf( "\r\nutlog step 4\r\n" );
+	printf( "\r\nutlog step 9\r\n" );
+
+	flash_unlock();
+	log_init();
+	printf( "samples so far: %u\r\n", sample_count );
 
 	while(1)
 	{
 		uint32_t r_ntc = read_ntc();
 		int temp = read_temperature( r_ntc );
 		printf( "R_NTC = 0x%lx ohm, T = %d C\r\n", r_ntc, temp );
+		log_write_sample( temp );
 		sleep_lowpower(); // step 7: ~1 s sleep in low-power clock
 	}
 }
