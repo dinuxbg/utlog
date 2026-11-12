@@ -32,7 +32,7 @@ int main(int argc, char **argv)
 	double beta  = argc > 2 ? atof(argv[2]) : 3950.0;
 	double tmin  = argc > 3 ? atof(argv[3]) : -40.0;
 	double tmax  = argc > 4 ? atof(argv[4]) : 80.0;
-	double step  = argc > 5 ? atof(argv[5]) : 10.0;
+	double step  = argc > 5 ? atof(argv[5]) : 2.0;
 	double runit = argc > 6 ? atof(argv[6]) : 10.0; /* R stored in units of runit ohm */
 
 	const double t0 = 298.15; /* 25 C in Kelvin */

@@ -4,3 +4,4 @@ tools/gen_ntc_table
 *.hex
 *.lst
 *.map
+ntc_table.h
