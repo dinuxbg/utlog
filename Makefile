@@ -37,6 +37,13 @@ $(TARGET).elf : | ntc_table.h
 -include $(TARGET).d
 
 build : $(TARGET).bin
+# Build both supported MCU targets from a clean tree, to catch
+# target-specific breakage (register names, flash page size, ...)
+check :
+	$(MAKE) clean
+	$(MAKE) TARGET_MCU=CH32V003
+	$(MAKE) clean
+	$(MAKE) TARGET_MCU=CH32V002
 clean : cv_clean
 	-$(RM) ntc_table.h tools/gen_ntc_table $(TARGET).d
 

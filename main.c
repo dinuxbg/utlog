@@ -18,6 +18,13 @@
 #endif
 #endif
 
+// Named constants for register fields and timings that have no header macro.
+#define AWU_PSC_DIV 61440u	  // AWU prescaler divide used in standby
+#define AWU_WINDOW_MAX 63u	  // AWUWR is 6-bit: max window = 64 counts
+#define SCTLR_SLEEPDEEP (1u << 2) // PFIC->SCTLR bit 2: deep sleep
+#define DIVIDER_SETTLE_MS 10u	  // PC2 divider settle before ADC reads
+#define BOOT_BLINK_MS 500u	  // boot LED blink half-period
+
 // Firmware revision.
 #ifndef FW_REVISION
 #define FW_REVISION "devel"
@@ -103,28 +110,39 @@ static void flash_unlock(void)
 	FLASH->MODEKEYR = FLASH_KEY2;
 }
 
-static void flash_wait(void)
+// Wait for the current flash operation. Returns 0 on success, -1 on a
+// write-protection error. EOP/WRPRTERR are RW1: clear them for the next op.
+static int flash_wait(void)
 {
 	while (FLASH->STATR & FLASH_STATR_BSY)
 		;
+	uint32_t st = FLASH->STATR;
+
+	FLASH->STATR = FLASH_STATR_EOP | FLASH_STATR_WRPRTERR;
+	return (st & FLASH_STATR_WRPRTERR) ? -1 : 0;
 }
 
-static void flash_erase_page(uint32_t addr)
+static int flash_erase_page(uint32_t addr)
 {
 	FLASH->CTLR = CR_PAGE_ER;
 	FLASH->ADDR = addr;
 	FLASH->CTLR = CR_STRT_Set | CR_PAGE_ER;
-	flash_wait();
+	int ret = flash_wait();
+
 	FLASH->CTLR &= ~CR_PAGE_ER;
+	return ret;
 }
 
 // Program one whole FLASH_PAGE_SIZE-byte page from buf (FLASH_PAGE_SIZE/4
 // words).
-static void flash_write_page(uint32_t addr, const uint8_t *buf)
+static int flash_write_page(uint32_t addr, const uint8_t *buf)
 {
 	FLASH->CTLR = CR_PAGE_PG;
 	FLASH->CTLR = CR_BUF_RST | CR_PAGE_PG;
-	flash_wait();
+	if (flash_wait() < 0) {
+		FLASH->CTLR &= ~CR_PAGE_PG;
+		return -1;
+	}
 	uint32_t *dst = (uint32_t *)addr; // page-aligned flash address
 	for (int i = 0; i < (int)(FLASH_PAGE_SIZE / sizeof(uint32_t)); i++) {
 		// buf is uint8_t*, possibly not 32-bit aligned, and rv32ec
@@ -134,13 +152,18 @@ static void flash_write_page(uint32_t addr, const uint8_t *buf)
 			     ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 		dst[i] = w;
 		FLASH->CTLR = CR_PAGE_PG | CR_BUF_LOAD;
-		flash_wait();
+		if (flash_wait() < 0) { // buffer load error
+			FLASH->CTLR &= ~CR_PAGE_PG;
+			return -1;
+		}
 	}
 	// RM flow: load the whole page buffer first, then ADDR, then STRT
 	FLASH->ADDR = addr;
 	FLASH->CTLR = CR_PAGE_PG | CR_STRT_Set; // commit page
-	flash_wait();
+	int ret = flash_wait();
+
 	FLASH->CTLR &= ~CR_PAGE_PG;
+	return ret;
 }
 
 // Append one sample to the RAM buffer; when the buffer holds a full page,
@@ -157,7 +180,9 @@ static void log_write_sample(int t)
 	if (page_fill + 1 == FLASH_PAGE_SIZE) {
 		uint32_t addr =
 		    LOG_BASE + (uint32_t)(sample_count - FLASH_PAGE_SIZE);
-		flash_write_page(addr, page_buf);
+		if (flash_write_page(addr, page_buf) < 0)
+			sample_count--; // write failed: retry this slot next
+					// time
 	}
 }
 
@@ -278,10 +303,10 @@ static void sleep_lowpower(void)
 	// 60 min max: 3600 * 150000 = 5.4e8 < 2^32, 32-bit is enough.
 	uint32_t remaining = ((uint32_t)aux_cached.interval_minutes * 60u *
 			      aux_cached.lsi_cal_hz) /
-			     61440u; // AWU counts
+			     AWU_PSC_DIV; // AWU counts
 	while (remaining && lowpower_mode_enabled()) {
 		uint32_t w = remaining - 1;
-		if (w > 63) w = 63; // AWUWR is 6-bit
+		if (w > AWU_WINDOW_MAX) w = AWU_WINDOW_MAX; // AWUWR is 6-bit
 		// AWUWR/AWUPSC writes only stick with AWUEN=0: toggle it around
 		// the write, else the window stays at the boot value (63) and
 		// every entry sleeps the max window.
@@ -304,7 +329,7 @@ static void cal_sleep_awu(void)
 	EXTI->EVENR &= ~EXTI_Line1; // ignore WAKEUP (PC1) during calibration
 	while (counts) {
 		uint32_t w = counts - 1;
-		if (w > 63) w = 63; // AWUWR is 6-bit
+		if (w > AWU_WINDOW_MAX) w = AWU_WINDOW_MAX; // AWUWR is 6-bit
 		PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
 		PWR->AWUWR = (PWR->AWUWR & ~AWUWR_MASK) | w;
 		PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
@@ -339,7 +364,7 @@ static void standby_init(void)
 	// standby entry is programmed from the measured LSI frequency in
 	// sleep_lowpower() (AWUWR = remaining AWU counts - 1, clamped to 63).
 	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
-	PWR->AWUWR = (PWR->AWUWR & ~AWUWR_MASK) | 63;
+	PWR->AWUWR = (PWR->AWUWR & ~AWUWR_MASK) | AWU_WINDOW_MAX;
 	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
 }
 
@@ -427,11 +452,11 @@ static void standby_sleep_once(void)
 	PWR->CTLR |= PWR_CTLR_PDDS;	 // standby on power-down
 	PWR->AWUCSR |= PWR_AWUCSR_AWUEN; // timed wake; idempotent, guards
 					 // against AWUEN being cleared
-	PFIC->SCTLR |= (1 << 2);	 // SLEEPDEEP
+	PFIC->SCTLR |= SCTLR_SLEEPDEEP;	 // SLEEPDEEP
 
 	EXTI->INTFR = EXTI_Line9 | EXTI_Line1; // clear pending before sleeping
 	__WFE(); // wake on EXTI event (AWU line 9 / PC1 line 1)
-	PFIC->SCTLR &= ~(1 << 2);	       // back to sleep mode after wake
+	PFIC->SCTLR &= ~SCTLR_SLEEPDEEP;       // back to sleep mode after wake
 	EXTI->INTFR = EXTI_Line9 | EXTI_Line1; // clear pending after wake
 	// Full clock/peripheral/pin restore is done by the caller via
 	// clock_restore_after_standby() (needs GPIO/AFIO clocks for pin
@@ -510,7 +535,7 @@ static void adc_init(void)
 static uint32_t read_ntc(void)
 {
 	funDigitalWrite(PIN_DIV_PWR, FUN_HIGH);
-	Delay_Ms(10);
+	Delay_Ms(DIVIDER_SETTLE_MS);
 
 	int adc0 = funAnalogRead(0); // PA2, AIN0
 	int adc2 = funAnalogRead(2); // PC4, AIN2
@@ -567,10 +592,10 @@ static void led_boot_blink(void)
 	for (int i = 0; i < 3; i++) {
 		funPinMode(PIN_LED, GPIO_CFGLR_OUT_10Mhz_PP); // output to drive
 		funDigitalWrite(PIN_LED, FUN_LOW); // LED on (drive low)
-		Delay_Ms(500);
+		Delay_Ms(BOOT_BLINK_MS);
 		funPinMode(PIN_LED, GPIO_CFGLR_IN_PUPD); // release, pull-up
 		GPIOC->BSHR = 1 << 1;
-		Delay_Ms(500);
+		Delay_Ms(BOOT_BLINK_MS);
 	}
 }
 

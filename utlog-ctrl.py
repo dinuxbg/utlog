@@ -58,18 +58,6 @@ def open_port(path):
     return fd
 
 
-def read_byte(fd, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            b = os.read(fd, 1)
-            if b:
-                return b[0]
-        except BlockingIOError:
-            time.sleep(0.005)
-    return None
-
-
 def read_line(fd, timeout=5.0):
     """Read until CRLF; returns the line without CRLF, or None on timeout."""
     buf = bytearray()
