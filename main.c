@@ -67,6 +67,21 @@ void SysTick_Handler( void )
 	SysTick->SR = 0; // clear CNTIF; main loop re-arms CMP
 }
 
+// Step 8: PC1 (EXTI line 1) edge interrupt. Pin low = falling edge
+// (host pulling low) -> stay at full speed; pin high = rising edge ->
+// allow low-power sleep again.
+void EXTI7_0_IRQHandler( void )
+{
+	if( EXTI->INTFR & EXTI_Line1 )
+	{
+		EXTI->INTFR = EXTI_Line1; // clear pending (write 1)
+		if( funDigitalRead( PIN_LED ) )
+			allow_lowpower_sleep = 1;  // rising edge
+		else
+			allow_lowpower_sleep = 0;  // falling edge
+	}
+}
+
 static void pinmux_init( void )
 {
 	// USART1 TX: alternate-function push-pull, RX: input with pull-up
@@ -156,19 +171,35 @@ static int read_temperature( uint32_t r_ntc )
 	return (int)t;
 }
 
-// Step 6: blink the LED 3 times (500 ms on, 500 ms off, active-low on
-// PC1), then leave the pin as a high-z input so it can be used as a
-// wakeup/button input later.
+// Step 6: blink the LED 3 times (500 ms on, 500 ms off, driven low on
+// PC1), then release the pin to a pull-up input (high-z externally, the
+// host can pull it low).
 static void led_boot_blink( void )
 {
 	for( int i = 0; i < 3; i++ )
 	{
 		funDigitalWrite( PIN_LED, FUN_LOW );  // LED on (drive low)
 		Delay_Ms( 500 );
-		funPinMode( PIN_LED, GPIO_CFGLR_IN_FLOAT ); // release to high-z
+		funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD ); // release, pull-up
+		GPIOC->BSHR = 1 << 1;
 		Delay_Ms( 500 );
 	}
-	funPinMode( PIN_LED, GPIO_CFGLR_IN_FLOAT ); // high-z input
+}
+
+// Step 8: PC1 as pull-up input and EXTI line 1 on port C, both edges.
+// Falling edge (host pulls PC1 low): disable low-power sleep.
+// Rising edge (host releases): enable it again.
+static void init_exti_wakeup( void )
+{
+	funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD );
+	GPIOC->BSHR = 1 << 1; // ODR bit = pull-up in IN_PUPD mode
+
+	AFIO->EXTICR = (AFIO->EXTICR & ~AFIO_EXTICR_EXTI1) | (2 << 2); // port C
+	EXTI->RTENR  |= EXTI_Line1;
+	EXTI->FTENR  |= EXTI_Line1;
+	EXTI->INTFR   = EXTI_Line1; // clear pending
+	EXTI->INTENR |= EXTI_Line1;
+	PFIC->IENR[0] = 1u << 20; // EXTI7_0_IRQn = 20
 }
 
 int main()
@@ -179,6 +210,7 @@ int main()
 	pinmux_init();
 	adc_init();
 	led_boot_blink();
+	init_exti_wakeup();
 
 	// SystemInit() called SetupUART() with TX only; enable the receiver too
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
