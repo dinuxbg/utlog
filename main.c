@@ -44,7 +44,7 @@ static uint8_t temp_to_byte( int t ) // one's complement, t in -127..127
 
 static int byte_to_temp( uint8_t b ) // inverse of temp_to_byte
 {
-	if( b == LOG_EMPTY_MARKER ) return 0; // empty marker (caller checks first)
+	if( b == LOG_EMPTY_MARKER ) return 0; // empty marker (caller must check first)
 	if( b <= 0x7F )      return (int)b;
 	return (int)b - 255;
 }
@@ -354,8 +354,10 @@ static void uart_put_str( const char *s )
 }
 
 // 'T' reply: 4 hex chars = sample count as 16-bit little-endian
-// (low byte first), then 2 hex chars per stored sample byte, oldest
-// first, CRLF terminated. Flushed samples come from flash, the not yet
+// (low byte first), then 2 hex chars per sample, oldest first, CRLF
+// terminated. Samples are sent as SIGNED CHAR (two's complement) in hex,
+// e.g. -5 C -> "FB"; the host never sees the internal one's-complement
+// storage encoding. Flushed samples are decoded from flash, the not yet
 // flushed tail (sample_count % FLASH_PAGE_SIZE bytes) from page_buf.
 static void cmd_send_log( void )
 {
@@ -364,14 +366,36 @@ static void cmd_send_log( void )
 	uart_put_hex8( sample_count & 0xFF );        // count, LE: low byte
 	uart_put_hex8( (sample_count >> 8) & 0xFF );  // count, LE: high byte
 	for( uint16_t i = 0; i < flushed; i++ )
-		uart_put_hex8( ((volatile uint8_t *)LOG_BASE)[i] );
+	{
+		uint8_t raw = ((volatile uint8_t *)LOG_BASE)[i];
+		if( raw == LOG_EMPTY_MARKER )
+			break; // should not happen (count is consistent), but stay safe
+		uart_put_hex8( (uint8_t)(int8_t)byte_to_temp( raw ) );
+	}
 	for( uint16_t i = 0; i < sample_count - flushed; i++ )
-		uart_put_hex8( page_buf[i] );
+		uart_put_hex8( (uint8_t)(int8_t)byte_to_temp( page_buf[i] ) );
 	uart_put_str( "\r\n" );
 }
 
+// 'M' reply: measure once and send the temperature in signed decimal,
+// CRLF terminated (e.g. "-5\r\n", "21\r\n"). Does not log the sample.
+static void cmd_measure( void )
+{
+	int temp = read_temperature( read_ntc() );
+	char buf[8];
+	int i = 0;
+	if( temp < 0 ) { buf[i++] = '-'; temp = -temp; }
+	// decimal digits, most significant first (temp <= 127 -> max 3 digits)
+	char digits[4];
+	int nd = 0;
+	do { digits[nd++] = (char)('0' + temp % 10); temp /= 10; } while( temp );
+	while( nd ) buf[i++] = digits[--nd];
+	buf[i++] = '\r'; buf[i++] = '\n'; buf[i] = 0;
+	uart_put_str( buf );
+}
+
 // Poll UART RX and dispatch commands (step 10: 'T'; step 11: 'R';
-// step 13: 'a'-'z'). Called from the main loop.
+// step 13: 'a'-'z'; 'M': measure now). Called from the main loop.
 static void uart_poll( void )
 {
 	if( (USART1->STATR & USART_STATR_RXNE) == 0 )
@@ -380,13 +404,21 @@ static void uart_poll( void )
 
 	if( c == 'T' )
 		cmd_send_log();
+	else if( c == 'M' )
+		cmd_measure();
 	else if( c == 'R' )
 	{
 		// Step 11: reset the sample count and erase the upper 8 KB
 		log_reset();
 		uart_put_str( "OK\r\n" );
 	}
-	// 'a'-'z' is handled in step 13
+	else if( c >= 'a' && c <= 'z' )
+	{
+		// Step 13: sleep interval = ('z' + 2 - C) minutes = 2..27 min.
+		// Applies from the next sleep.
+		log_interval_minutes = (uint8_t)('z' + 2 - c);
+		uart_put_str( "OK\r\n" );
+	}
 }
 
 // Step 8: PC1 as pull-up input and EXTI line 1 on port C, both edges.

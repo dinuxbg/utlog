@@ -37,9 +37,10 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
  - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1.
  - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
-   - On 'T': 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"), followed by 2 hex chars per stored sample byte, oldest first (e.g. -5 C -> "FB"). Example: count=3, samples 20, 21, -5 -> "0300" + "1415FB" + CRLF.
+   - On 'T': 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"), followed by 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: count=3, samples 20, 21, -5 -> "0300" + "1415FB" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 8 KB, send "OK" + CRLF.
    - On 'a'-'z': set the sleep interval between samples to ('z' + 2 - C) minutes, i.e. 27 - (C - 'a') minutes (2..27 min); the new interval applies from the next sleep. Send "OK" + CRLF.
+   - On 'M': measure the temperature once (without logging) and send it in signed decimal, CRLF terminated (e.g. "-5\r\n", "21\r\n").
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
 
 ## Power Management
