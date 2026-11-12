@@ -1,0 +1,6 @@
+tools/gen_ntc_table
+*.bin
+*.elf
+*.hex
+*.lst
+*.map
