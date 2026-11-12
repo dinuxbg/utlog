@@ -20,7 +20,7 @@ Protocol (see REQUIREMENTS.md), all multi-byte values MSB-first hex:
 
 Usage:
   utlog-ctrl.py [--port /dev/ttyUSB0] [--reset] [--set-time] [--fetch OUT.csv]
-                [--measure] [--reboot] [--interval MIN]
+                [--interpolate-time] [--measure] [--reboot] [--interval MIN]
 """
 
 import argparse
@@ -129,6 +129,10 @@ def main():
                     help="send 'S' with current UTC UNIX epoch")
     ap.add_argument("--fetch", metavar="OUT.csv",
                     help="send 'T' and save samples to CSV (timestamp,temp_C)")
+    ap.add_argument("--interpolate-time", action="store_true",
+                    help="with --fetch: take the first sample's on-device time and the last "
+                         "sample's current host time as ground truth, linearly interpolate "
+                         "the times in between, and add them as a timestamp_interp CSV column")
     ap.add_argument("--measure", action="store_true", help="send 'M', print temperature")
     ap.add_argument("--reboot", action="store_true",
                     help="send 'B': reboot the MCU (opens the ~3 s programming window after reset)")
@@ -140,6 +144,8 @@ def main():
                     help="send 'N' with the node name (padded/truncated to 16 bytes, sent as 32 hex chars)")
     args = ap.parse_args()
 
+    if args.interpolate_time and not args.fetch:
+        ap.error("--interpolate-time only makes sense together with --fetch OUT.csv")
     if not any([args.reset, args.set_time, args.fetch, args.measure,
                 args.reboot, args.interval, args.firmware_revision, args.name]):
         ap.error("nothing to do: pass --reset/--set-time/--fetch/--measure/--reboot/--interval/--firmware-revision/--name")
@@ -193,15 +199,31 @@ def main():
             name = validate_name(name_bytes)
             # protocol carries UTC epoch; CSV shows local time
             base = datetime.datetime.fromtimestamp(epoch)  # local time, naive
+            now = int(time.time())  # ground truth for the LAST sample
+            n = len(samples)
+            interp = args.interpolate_time and n > 1
             with open(args.fetch, "w", newline="") as f:
                 f.write(f"# node: {name}\n")
-                f.write("timestamp,temp_C\n")
+                f.write("timestamp,timestamp_interp,temp_C\n" if interp
+                        else "timestamp,temp_C\n")
                 for i, h in enumerate(samples):
                     ts = base + datetime.timedelta(minutes=interval * i)
-                    f.write(f"{ts.strftime('%Y-%m-%d %H:%M:%S')},{h/2:.1f}\n")
+                    row = ts.strftime('%Y-%m-%d %H:%M:%S')
+                    if interp:
+                        # first sample (i=0) = epoch, last (i=n-1) = host now
+                        ti = epoch + (now - epoch) * i / (n - 1)
+                        row += "," + datetime.datetime.fromtimestamp(ti).strftime(
+                            '%Y-%m-%d %H:%M:%S')
+                    f.write(f"{row},{h/2:.1f}\n")
             print(f"node: {name}")
-            print(f"wrote {len(samples)} samples to {args.fetch} "
+            print(f"wrote {n} samples to {args.fetch} "
                   f"(epoch {epoch} = {base}, interval {interval} min)")
+            if interp:
+                dev_span = (n - 1) * interval * 60
+                print(f"interpolated times: first sample = on-device epoch, "
+                      f"last sample = host now ({now}); on-device span {dev_span}s "
+                      f"vs real span {now - epoch}s "
+                      f"({(now - epoch) / dev_span:.3f}x)")
     finally:
         os.close(fd)
 
