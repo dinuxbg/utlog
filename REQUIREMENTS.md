@@ -37,22 +37,25 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## UART Protocol
 
- - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1.
+ - USART1 on PD5 (TX) / PD6 (RX), remap 0, 115200 baud, 8N1. The USART1 pin mux is applied only after the boot LED blink: PD5 doubles as the programming pin, so it stays an undriven pull-up input for the blink window after reset.
  - All responses are ASCII HEX, uppercase, no separators, terminated by CRLF:
    - On 'T': 16 hex chars = 64-bit UNIX epoch from AUX, bytes little-endian on the wire (low byte first); then 4 hex chars = total number of samples as 16-bit little-endian (low byte first, e.g. count 0x0123 -> "2301"); then 2 hex chars per sample as a SIGNED char (two's complement) in hex, oldest first (e.g. -5 C -> "FB", 21 C -> "15"). The one's-complement encoding used in flash is internal only; the host always sees plain signed bytes. Example: epoch=0x0102030405060708, count=3, samples 20, 21, -5 -> "0807060504030201" + "0300" + "1415FB" + CRLF.
    - On 'R': reset sample count to 0, erase the whole upper 12 KB, send "OK" + CRLF.
    - On 'I': the next 2 received chars are the sleep interval between samples in minutes as one byte in HEX; only values 1..60 are valid (e.g. "0A" = 10 min, "3C" = 60 min); the new interval applies from the next sleep. Send "OK" + CRLF. Invalid hex or out-of-range values are ignored without reply.
    - On 'M': measure the temperature once (without logging) and send it in signed decimal, CRLF terminated (e.g. "-5\r\n", "21\r\n").
    - On 'S': the next 8 received bytes are the 64-bit UNIX epoch UTC, little-endian; stored in the AUX page (survives reboot) and echoed in 'T' replies. Send "OK" + CRLF after the 8th byte.
+   - On 'D': diagnostic reply, 4 hex chars + CRLF: PWR->CSR (bit1 SBF = really entered standby on last wake, bit0 WUF), then the USER option byte high byte (bit 0x10 = debug module enabled).
  - The MCU also wakes from sleep on UART RX so commands are answered immediately.
 
 ## Power Management
 
  - On startup the MCU runs from the calibrated HSI RC oscillator at 48 MHz (FUNCONF_USE_HSI, FUNCONF_HSITRIM = 0x10 factory trim, FUNCONF_SYSTEM_CORE_CLOCK = 48000000). The UART baud depends on this clock.
  - Note: on the CH32V003 the LSI (~128 kHz) cannot be selected as system clock (RCC_CFGR0.SW only offers HSI/HSE/PLL), and HSI alone draws ~200 uA. Therefore sleep uses STANDBY mode: all clocks except LSI are stopped, SRAM/register/I/O state are retained, and wake-up does NOT reset the system (clock switches to HSI after wake).
- - Between samples the main loop enters standby: PWR_CTLR.PDDS=1, PFIC_SCTLR.SLEEPDEEP=1, WFI. Wake sources: the AWU (PWR auto-wakeup on EXTI line 9, clocked by LSI 128 kHz; AWUPSC=/61440, AWUWR=63 -> ~30.3 s max window per entry) for timed wake, and EXTI line 1 (PC1) for immediate wake when the host connects. Intervals longer than ~30 s are a loop of standby entries (30 s chunks); the sleep aborts early if PC1 is low. After wake, restore the 48 MHz PLL clock.
- - PC1 (after the boot blinks) is a pull-up input, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges enabled; the EXTI7_0_IRQHandler only clears the pending bit - its purpose is to wake standby/WFI. The main loop reads the PC1 level directly: PC1 low (host pulling low while connected) = spin on UART only, no delay, no logging, stay at 48 MHz (UART baud is only correct at the full-speed clock); PC1 high = log one sample and sleep in the low-power clock.
+ - Between samples the main loop enters standby: PWR_CTLR.PDDS=1, PFIC_SCTLR.SLEEPDEEP=1, WFE. Wake sources (both EXTI events, no NVIC): the AWU (PWR auto-wakeup on EXTI line 9, clocked by LSI 128 kHz; AWUPSC=/61440, AWUWR=63 -> ~30.3 s max window per entry) for timed wake, and EXTI line 1 (PC1) for immediate wake when the host connects. Intervals longer than ~30 s are a loop of standby entries (30 s chunks); the sleep aborts early if PC1 is low. After wake, restore the 48 MHz PLL clock.
+ - For lowest standby current, pins are configured right before standby entry (used pins restored after wake): all unused pins + PC1 (wake) + PD6 (UART RX) = pull-up input; PD5 (UART TX) = floating input; PA2/PC2/PC4 (divider) = ANALOG input with pull-ups OFF (a pull-up on PC2/PC4 would feed DC current through the NTC divider to GND, ~100+ uA); SWD/SDI pad released at runtime via AFIO_PCFR1.SWCFG (restored after wake; the debug option byte is NOT touched, so the chip stays reprogrammable). ADC/USART peripheral clocks are switched off during standby.
+ - PC1 (after the boot blinks) is a pull-up input, configured as EXTI line 1 (port C in AFIO->EXTICR) with both edges as an EVENT (EXTI->EVENR, wakes WFE). The main loop reads the PC1 level itself to decide between UART-spin mode (pin low, host connected) and logging+sleep (pin high). The main loop reads the PC1 level directly: PC1 low (host pulling low while connected) = spin on UART only, no delay, no logging, stay at 48 MHz (UART baud is only correct at the full-speed clock); PC1 high = log one sample and sleep in the low-power clock.
  - PC2 is driven low during sleep to avoid leaking current through the dividers.
+ - To reach the lowest standby current (~10 uA): use the pin config above, ADC/USART clocks off, and no WCH-Link connected while measuring (an attached programmer holds the rail at ~1.2 mA). The debug option byte is deliberately left enabled so the chip stays reprogrammable via SWD after reset.
 
 ## Build
 

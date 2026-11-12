@@ -172,6 +172,14 @@ static void log_reset( void )
 // chip without a reset. PC1 edges (EXTI line 1) also wake it, so the
 // host pulling PC1 low aborts the sleep immediately.
 static volatile uint8_t log_interval_minutes = 10; // default 10 min
+static volatile uint8_t standby_entered; // PWR->CSR.SBF seen after last wake
+static volatile uint8_t standby_dbg;     // RCC->CFGR0.SWS right after wake
+static volatile uint16_t standby_count;  // number of standby entries since boot
+// Snapshot of key registers taken right before the last WFE (diagnostics):
+static volatile uint32_t dbg_rcc_cfgr0, dbg_rcc_ctr, dbg_rcc_apb2pcenr,
+                         dbg_rcc_apb1pcenr, dbg_pwr_ctr, dbg_pfic_sctlr,
+                         dbg_exti_intenr, dbg_exti_evenr, dbg_gpioa_cfglr,
+                         dbg_gpioc_cfglr, dbg_gpiod_cfglr, dbg_afio_pcfr1;
 
 // True when the device may enter low-power sleep: PC1 (WAKEUP/LED pin)
 // high, i.e. the host is not pulling it low.
@@ -184,11 +192,6 @@ static inline int lowpower_mode_enabled( void )
 static void standby_init( void )
 {
 	RCC->APB1PCENR |= RCC_APB1Periph_PWR;
-
-	// Disable the SWD/SDI debug interface (it is enabled after every
-	// reset and keeps extra circuitry powered); we only lose the ability
-	// to attach a debugger, programming via bootloader still works.
-	AFIO->PCFR1 |= AFIO_PCFR1_SWCFG_DISABLE;
 
 	// Enable LSI and wait for it to stabilize
 	RCC->RSTSCKR |= RCC_LSION;
@@ -205,51 +208,146 @@ static void standby_init( void )
 	PWR->AWUCSR |= PWR_AWUCSR_AWUEN;
 }
 
+static void uart_pinmux( void ); // defined below, used by standby_pins_restore
+
+// Lowest-current pin config for standby (cf. ch32fun's standby_autowake
+// example, adapted for our circuit):
+//  - all unused pins: pull-up input (no floating digital buffers)
+//  - PC1 (wake) and PD6 (UART RX): pull-up input, so the host pulling
+//    PC1 low / an idle UART line read correctly and draw nothing
+//  - PD5 (UART TX): floating input - driven only while awake
+//  - PA2, PC2, PC4 (divider): ANALOG input with pull-ups OFF, otherwise
+//    the internal pull-ups would feed a DC current through the NTC
+//    divider to GND (~100+ uA). PC2 must not be driven in sleep.
+//  - SWD/SDI pad (PD1): released via SWCFG at runtime (reset restores
+//    SWD, so the chip stays reprogrammable; the debug option byte is
+//    NOT touched).
+static void standby_pins_lowpower( void )
+{
+	// Pin config for standby: everything pull-up input EXCEPT the
+	// divider pins and UART TX:
+	//  - PA2/PC2/PC4 analog input, pull-ups OFF: with pull-ups the
+	//    ~40k resistors feed DC current through NTC + R_FIXED to GND
+	//    (~60-100 uA) - that is the board-specific leak the bare
+	//    standby_autowake example does not have.
+	//  - UART pins included as pull-up: nothing is connected to them in
+	//    low-power mode, so a pull-up draws no current and the inputs
+	//    have a defined level (same as the example's all-pull-up rule).
+	// SWD pad stays enabled (chip remains reprogrammable; the example
+	// measures 10 uA with SWD on).
+	GPIOA->CFGLR = 0x88888888; GPIOA->BSHR = 0xFFFF;
+	GPIOC->CFGLR = 0x88888888; GPIOC->BSHR = 0xFFFF;
+	GPIOD->CFGLR = 0x88888888; GPIOD->BSHR = 0xFFFF;
+	funPinMode( PIN_ADC_REF, GPIO_CFGLR_IN_ANALOG ); // PA2
+	funPinMode( PIN_DIV_PWR, GPIO_CFGLR_IN_ANALOG ); // PC2
+	funPinMode( PIN_ADC_NTC, GPIO_CFGLR_IN_ANALOG ); // PC4
+
+	// Power down the analog/serial blocks we enabled at boot and cut
+	// their clocks (the standby_autowake example never enables them).
+	// GPIO/AFIO clocks stay on - EXTI wake needs AFIO.
+	ADC1->CTLR2 &= ~ADC_ADON;          // ADC off
+	USART1->CTLR1 &= ~USART_CTLR1_UE;  // USART off
+	RCC->APB2PCENR &= ~(RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1);
+}
+
+// Restore the pins used by the application after standby.
+static void standby_pins_restore( void )
+{
+	uart_pinmux();                                     // PD5 AF TX, PD6 pull-up RX
+	funPinMode( PIN_ADC_REF, GPIO_CFGLR_IN_ANALOG );   // PA2
+	funPinMode( PIN_ADC_NTC, GPIO_CFGLR_IN_ANALOG );   // PC4
+	funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD );         // PC1 pull-up (EXTI source)
+	GPIOC->BSHR = 1 << 1;
+	funPinMode( PIN_DIV_PWR, GPIO_CFGLR_OUT_10Mhz_PP ); // PC2 output, low
+	funDigitalWrite( PIN_DIV_PWR, FUN_LOW );
+}
+
 // Enter standby for up to one AWU window (~30 s). Wake sources: AWU
-// (EXTI line 9) or PC1 edge (EXTI line 1). Returns after wake; clock is
-// HSI again (standby wake switches to HSI, no reset).
+// (EXTI line 9 event) or PC1 edge (EXTI line 1 event), both via WFE.
+// Returns after wake; clock is HSI again (standby wake switches to HSI,
+// no reset, registers/SRAM retained).
 static void standby_sleep_once( void )
 {
-	// Cut peripheral clocks that are not needed in standby (ADC, USART)
-	// to minimize current draw; they are re-enabled after wake.
-	RCC->APB2PCENR &= ~(RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1);
+	standby_pins_lowpower(); // first: pin writes need the GPIO/AFIO clocks
+	// NOTE: unlike the first attempt, the APB2 clock cut stays REMOVED -
+	// the standby_autowake example leaves them on and reaches 10 uA;
+	// cutting GPIO/AFIO clocks before standby correlated with 300 uA.
 
+	// Standby entry exactly as in ch32fun's standby_autowake example
+	// (which measures ~10 uA): PDDS + SLEEPDEEP, then WFE via ch32fun's
+	// __WFE() (which sets WFE mode + SEV in PFIC->SCTLR around the wfi).
 	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
 	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
-	__WFI();
+
+	// diagnostic snapshot right before sleeping
+	dbg_rcc_cfgr0    = RCC->CFGR0;
+	dbg_rcc_ctr      = RCC->CTLR;
+	dbg_rcc_apb2pcenr = RCC->APB2PCENR;
+	dbg_rcc_apb1pcenr = RCC->APB1PCENR;
+	dbg_pwr_ctr      = PWR->CTLR;
+	dbg_pfic_sctlr   = PFIC->SCTLR;
+	dbg_exti_intenr  = EXTI->INTENR;
+	dbg_exti_evenr   = EXTI->EVENR;
+	dbg_gpioa_cfglr  = GPIOA->CFGLR;
+	dbg_gpioc_cfglr  = GPIOC->CFGLR;
+	dbg_gpiod_cfglr  = GPIOD->CFGLR;
+	dbg_afio_pcfr1   = AFIO->PCFR1;
+
+	__WFE();                         // wake on EXTI event (AWU line 9 / PC1 line 1)
 	PFIC->SCTLR &= ~(1 << 2);        // back to sleep mode after wake
 
-	// Peripheral clocks back on (registers were retained, no reset)
-	RCC->APB2PCENR |= RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1;
+	standby_count++;
+	// PWR->CSR: WUF=bit0, SBF=bit1. SBF set => we really were in standby.
+	standby_entered = (PWR->CSR >> 1) & 1;
+	standby_dbg = (uint8_t)((RCC->CFGR0 & RCC_SWS) >> 2); // SWS after wake
+	// Full clock/peripheral/pin restore is done by the caller via
+	// clock_restore_after_standby() (needs GPIO/AFIO clocks for pin writes).
+}
+
+// Full restore after standby wake: the wake leaves SYSCLK on HSI with
+// the PLL off. Like ch32fun's standby_autowake example, call SystemInit()
+// (re-runs the 48 MHz PLL setup and SetupUART), then re-apply what
+// SystemInit() does not cover.
+static void clock_restore_after_standby( void )
+{
+	// Re-enable the APB2 clocks cut before standby FIRST (register
+	// writes need them), then SystemInit (PLL + SetupUART), then power
+	// the blocks back on, then restore the pins.
+	RCC->APB2PCENR |= RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOC |
+	                  RCC_APB2Periph_GPIOD | RCC_APB2Periph_AFIO |
+	                  RCC_APB2Periph_ADC1 | RCC_APB2Periph_USART1;
+
+	SystemInit(); // 48 MHz PLL + SetupUART (TX, PD5 AF) + SysTick
+
+	// SystemInit()'s SetupUART enables TX only; enable the receiver too
+	USART1->CTLR1 |= USART_CTLR1_UE | USART_CTLR1_RE;
+	ADC1->CTLR2 |= ADC_ADON;
+	standby_pins_restore();
 }
 
 // Sleep log_interval_minutes minutes in standby (LSI/AWU clocked).
 // One standby entry covers at most ~30.3 s (AWU window), so longer
 // intervals are a loop of standby entries; PC1 low aborts immediately.
-// After wake the system clock is HSI; restore the 48 MHz PLL.
 static void sleep_lowpower( void )
 {
 	uint32_t remaining_s = (uint32_t)log_interval_minutes * 60;
 	while( remaining_s && lowpower_mode_enabled() )
 	{
 		standby_sleep_once(); // ~30 s each
+		clock_restore_after_standby();
 		uint32_t chunk = remaining_s > 30 ? 30 : remaining_s;
 		remaining_s -= chunk;
 	}
-	// Restore 48 MHz PLL (standby wake left SYSCLK on HSI)
-	RCC->CTLR |= RCC_PLLON;
-	while( (RCC->CTLR & RCC_PLLRDY) == 0 );
-	RCC->CFGR0 = (RCC->CFGR0 & ~RCC_SW) | RCC_SW_PLL;
-	while( (RCC->CFGR0 & RCC_SWS) != RCC_SWS_PLL );
 }
 
-// PC1 (EXTI line 1) edge interrupt - only to wake WFI on pin
-// changes. The main loop reads the PC1 level itself to decide between
-// UART-spin mode (pin low, host connected) and logging+sleep (pin high).
+// PC1 (EXTI line 1) is configured as an EVENT (not interrupt) wake source:
+// it wakes WFE in standby. The main loop reads the PC1 level itself to
+// decide between UART-spin mode (pin low, host connected) and
+// logging+sleep (pin high). This handler only exists to clear any
+// pending flag defensively.
 void EXTI7_0_IRQHandler( void )
 {
-	if( EXTI->INTFR & EXTI_Line1 )
-		EXTI->INTFR = EXTI_Line1; // clear pending (write 1)
+	EXTI->INTFR = EXTI_Line1; // clear pending (write 1)
 }
 
 static void pinmux_init( void )
@@ -490,6 +588,34 @@ static void uart_cmd_handle( void )
 		cmd_measure();
 		uart_cmd_reset();
 		break;
+	case 'D':
+		// diagnostic dump of the registers snapshotted right before the
+		// last WFE (12 x 32-bit LE hex words + CRLF):
+		//  RCC->CFGR0, RCC->CTLR, RCC->APB2PCENR, RCC->APB1PCENR,
+		//  PWR->CTLR, PFIC->SCTLR, EXTI->INTENR, EXTI->EVENR,
+		//  GPIOA->CFGLR, GPIOC->CFGLR, GPIOD->CFGLR, AFIO->PCFR1
+		// plus 4 status bytes: SBF-after-wake, SWS-after-wake,
+		// standby count LE, USER option byte high byte
+		uart_put_hex64_le( dbg_rcc_cfgr0 );
+		uart_put_hex64_le( dbg_rcc_ctr );
+		uart_put_hex64_le( dbg_rcc_apb2pcenr );
+		uart_put_hex64_le( dbg_rcc_apb1pcenr );
+		uart_put_hex64_le( dbg_pwr_ctr );
+		uart_put_hex64_le( dbg_pfic_sctlr );
+		uart_put_hex64_le( dbg_exti_intenr );
+		uart_put_hex64_le( dbg_exti_evenr );
+		uart_put_hex64_le( dbg_gpioa_cfglr );
+		uart_put_hex64_le( dbg_gpioc_cfglr );
+		uart_put_hex64_le( dbg_gpiod_cfglr );
+		uart_put_hex64_le( dbg_afio_pcfr1 );
+		uart_put_hex8( standby_entered );
+		uart_put_hex8( standby_dbg );
+		uart_put_hex8( (uint8_t)(standby_count & 0xFF) );
+		uart_put_hex8( (uint8_t)(standby_count >> 8) );
+		uart_put_hex8( (uint8_t)(*(volatile uint16_t *)0x1FFFF800 >> 8) );
+		uart_put_str( "\r\n" );
+		uart_cmd_reset();
+		break;
 	case 'R':
 		// Reset the sample count and erase the upper 12 KB
 		log_reset();
@@ -557,11 +683,11 @@ static void init_exti_wakeup( void )
 	GPIOC->BSHR = 1 << 1; // ODR bit = pull-up in IN_PUPD mode
 
 	AFIO->EXTICR = (AFIO->EXTICR & ~AFIO_EXTICR_EXTI1) | (2 << 2); // port C
-	EXTI->RTENR  |= EXTI_Line1;
-	EXTI->FTENR  |= EXTI_Line1;
-	EXTI->INTFR   = EXTI_Line1; // clear pending
-	EXTI->INTENR |= EXTI_Line1;
-	PFIC->IENR[0] = 1u << 20; // EXTI7_0_IRQn = 20
+	EXTI->RTENR |= EXTI_Line1;
+	EXTI->FTENR |= EXTI_Line1;
+	// event (not interrupt) wake: wakes WFE in standby, no NVIC enable
+	EXTI->EVENR |= EXTI_Line1;
+	EXTI->INTFR  = EXTI_Line1; // clear pending
 }
 
 int main()
