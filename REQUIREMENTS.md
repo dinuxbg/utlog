@@ -14,10 +14,12 @@ This is C firmware project for the CH32V003 microcontroller. It measures ambient
 
 ## Hardware Assumptions
 
- - Divider topology: a fixed resistor R_FIXED connects PC2 to PC4, and the NTC thermistor connects PC4 to GND. PA2 taps the midpoint of an identical divider on the PC2 side, so V(PA2) = V(PC2)/2.
+ - Divider topology: the NTC thermistor connects PC2 to PC4, and a fixed resistor R_FIXED connects PC4 to GND. PA2 taps the midpoint of an identical divider on the PC2 side, so V(PA2) = V(PC2)/2.
  - R_FIXED = 10 kOhm, NTC nominal resistance R25 = 10 kOhm at T0 = 25 C (298.15 K), Beta = 3950.
  - With the 10-bit ADC (full scale = V(PC2) = 2 * adc0 counts):
-   R_NTC = R_FIXED * adc2 / (2*adc0 - adc2). Guard against 2*adc0 == adc2 (NTC open/disconnected).
+   adc2 / (2*adc0) = R_FIXED / (R_NTC + R_FIXED), so
+   R_NTC = R_FIXED * (2*adc0 - adc2) / adc2.
+   Guard against adc2 == 0 (NTC open) and adc2 == 2*adc0 (NTC shorted to PC2).
  - ADC channels: PA2 = AIN0, PC4 = AIN2. Both pins must be configured as analog inputs.
  - ADC clock must not exceed 14 MHz: at 48 MHz SYSCLK set RCC ADCPRE to divide by 4 (12 MHz). Run ADC calibration after power-on.
  - LED on PC1 is active-low; boot blink is 3 cycles of 500 ms on, 500 ms off.

@@ -12,7 +12,7 @@
 #define PIN_DIV_PWR   PC2  // powers the resistor dividers
 #define PIN_ADC_NTC   PC4  // ADC input 2, NTC divider
 
-// Divider: R_FIXED from PC2 to PC4, NTC from PC4 to GND (REQUIREMENTS.md)
+// Divider: NTC from PC2 to PC4, R_FIXED from PC4 to GND (REQUIREMENTS.md)
 #define R_FIXED_OHM   10000UL
 
 // Sample log in the upper 12 KB of the 16 KB flash (code is limited to
@@ -279,13 +279,16 @@ static void adc_init( void )
 	funAnalogInit(); // sample times, sw trigger, reset cal + calibrate
 }
 
+
+
 // Read both ADC channels and compute R_NTC in ohm.
 // PC2 is driven high before the reads (wait 10 ms for the divider to
 // settle) and low afterwards so it leaks no current during sleep.
-// V(PC2) in ADC counts = 2 * adc0 (PA2 taps half of PC2), so with the
-// divider R_FIXED (PC2->PC4) / NTC (PC4->GND):
-//   R_NTC = R_FIXED * adc2 / (2*adc0 - adc2)
-// Returns 0 if the NTC reads open/disconnected (2*adc0 == adc2).
+// V(PC2) in ADC counts = 2 * adc0 (PA2 taps half of PC2). Divider is
+// NTC (PC2->PC4) over R_FIXED (PC4->GND), so:
+//   adc2 / vpc2 = R_FIXED / (R_NTC + R_FIXED)
+//   => R_NTC = R_FIXED * (vpc2 - adc2) / adc2
+// Returns 0 if the NTC reads open/disconnected (adc2 == 0).
 static uint32_t read_ntc( void )
 {
 	funDigitalWrite( PIN_DIV_PWR, FUN_HIGH );
@@ -297,10 +300,10 @@ static uint32_t read_ntc( void )
 	funDigitalWrite( PIN_DIV_PWR, FUN_LOW );
 
 	uint32_t vpc2 = 2u * (uint32_t)adc0;
-	if( vpc2 <= (uint32_t)adc2 )
-		return 0; // NTC open or shorted to PC2
+	if( adc2 == 0 || vpc2 <= (uint32_t)adc2 )
+		return 0; // NTC open (adc2 == 0) or shorted to PC2 (adc2 == vpc2)
 
-	return (R_FIXED_OHM * (uint32_t)adc2) / (vpc2 - (uint32_t)adc2);
+	return (R_FIXED_OHM * (vpc2 - (uint32_t)adc2)) / (uint32_t)adc2;
 }
 
 // Temperature in deg C from R_NTC (ohm) by linear interpolation in the
@@ -344,9 +347,10 @@ static void led_boot_blink( void )
 {
 	for( int i = 0; i < 3; i++ )
 	{
-		funDigitalWrite( PIN_LED, FUN_LOW );  // LED on (drive low)
+		funPinMode( PIN_LED, GPIO_CFGLR_OUT_10Mhz_PP ); // output to drive
+		funDigitalWrite( PIN_LED, FUN_LOW );           // LED on (drive low)
 		Delay_Ms( 500 );
-		funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD ); // release, pull-up
+		funPinMode( PIN_LED, GPIO_CFGLR_IN_PUPD );      // release, pull-up
 		GPIOC->BSHR = 1 << 1;
 		Delay_Ms( 500 );
 	}
