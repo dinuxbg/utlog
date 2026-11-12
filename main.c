@@ -218,9 +218,20 @@ static inline int lowpower_mode_enabled( void )
 // cross-count against SysTick is the available measurement.
 #define LSI_NOMINAL_HZ   128000u
 
+// Optional boot-time LSI calibration, DISABLED by default: when enabled,
+// the real LSI frequency (datasheet spread 100..150 kHz) is measured by
+// cross-counting AWU events against SysTick (lsi_measure_hz below) and
+// the AWU sleep windows are compensated for it; when disabled, the
+// nominal 128 kHz is assumed. Costs ~236 B of flash. Enable with
+// LSI_CALIBRATE=1 (funconfig.h or -DLSI_CALIBRATE=1 on the make line).
+#ifndef LSI_CALIBRATE
+#define LSI_CALIBRATE 0
+#endif
+
 static void standby_sleep_once( void );
 static void clock_restore_after_standby( void );
 
+#if LSI_CALIBRATE
 // The AWU counter only runs while in standby, so LSI cannot be measured
 // by polling it while awake. Instead: enter standby with a tiny AWU
 // window (prescaler off, AWUWR=LSI_CAL_AWUWR -> wake after 8 LSI cycles),
@@ -268,6 +279,7 @@ static uint32_t lsi_measure_hz( void )
 		return LSI_NOMINAL_HZ;
 	return lsi_hz;
 }
+#endif // LSI_CALIBRATE
 
 // AWU window register value for a desired window in seconds, given the
 // measured LSI frequency: window counts at LSI/61440, AWUWR+1 counts.
@@ -793,12 +805,14 @@ int main()
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
 	USART1->CTLR1 |= USART_CTLR1_RE;
 
+#if LSI_CALIBRATE
 	// Calibrate LSI against the calibrated HSI/PLL via short standby
 	// entries - but ONLY if the host is not holding PC1 low (WAKE
 	// asserted). If PC1 is low, skip calibration (we may not even enter
 	// standby) so the UART answers immediately after reset.
 	if( lowpower_mode_enabled() )
 		lsi_hz_measured = lsi_measure_hz();
+#endif
 
 	flash_unlock();
 	log_init();
