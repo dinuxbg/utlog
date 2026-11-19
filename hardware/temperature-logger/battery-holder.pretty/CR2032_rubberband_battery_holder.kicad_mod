@@ -1,0 +1,308 @@
+(footprint "CR2032_rubberband_battery_holder"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 8 0 0)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(uuid "37582d60-7e57-4baa-a968-be6432241c67")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "CR2032 Battery Holder"
+		(at 0 13 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "90b5ac7b-19f8-4df7-9070-5a25a9ffde66")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e2eb609e-27e4-4875-a5b8-5912272cda33")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "196b873a-ddbe-43fe-9018-d75070e1dba9")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_arc
+		(start -6.035817 7.955948)
+		(mid -9.986333 -0.036619)
+		(end -5.977308 -8)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Mask")
+		(uuid "b2678499-ff9c-4581-b6d1-4bd85af9078c")
+	)
+	(fp_arc
+		(start -2.945345 -9.55793)
+		(mid 3.766293 -9.26521)
+		(end 8.77863 -4.792153)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Mask")
+		(uuid "3d4756aa-68ec-4ed5-a6aa-24a6b9ad509c")
+	)
+	(fp_arc
+		(start 8.77863 4.792153)
+		(mid 3.766293 9.26521)
+		(end -2.945345 9.55793)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Mask")
+		(uuid "7a4dd8ef-04e1-4904-af41-78ef5b2ebdec")
+	)
+	(fp_line
+		(start -17 -1.5)
+		(end -11.5 -1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "65a3cf29-c2a4-44b5-86a8-47e7b0b0ffcc")
+	)
+	(fp_line
+		(start -17 1.5)
+		(end -17 -1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "6e8f6608-233f-48a2-a40d-e31dc84f0448")
+	)
+	(fp_line
+		(start -17 4.5)
+		(end -11.5 4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "2922b82e-d115-4e05-aa1e-3e3c13aabf37")
+	)
+	(fp_line
+		(start -11.5 -4.5)
+		(end -17 -4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "10843cc5-9f91-48cc-897b-730d5f2d3402")
+	)
+	(fp_line
+		(start -11.5 -1.5)
+		(end -11.5 -4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "c630cddc-a8f2-42e6-9213-03627db6c3ce")
+	)
+	(fp_line
+		(start -11.5 1.5)
+		(end -17 1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "b0fb0b2d-d1ad-45d3-ae2d-e6c1ef311251")
+	)
+	(fp_line
+		(start -11.5 4.5)
+		(end -11.5 1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "ff0cbc26-5a16-4127-a3ac-52e8e779e424")
+	)
+	(fp_line
+		(start 6.5 -4.5)
+		(end 6.5 -1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "c77d2914-bfcf-408f-b45b-59c315c98ba6")
+	)
+	(fp_line
+		(start 6.5 -1.5)
+		(end 12 -1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "b50c2e7c-44e3-4a15-98f2-4a985a563e63")
+	)
+	(fp_line
+		(start 6.5 1.5)
+		(end 6.5 4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "b04c1d47-4849-40b8-81c6-ee56b5ebefa5")
+	)
+	(fp_line
+		(start 6.5 4.5)
+		(end 12 4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "29b407c4-de06-4521-986e-01400821e4ca")
+	)
+	(fp_line
+		(start 12 -4.5)
+		(end 6.5 -4.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "96412704-846a-4568-93c0-689febb7ed79")
+	)
+	(fp_line
+		(start 12 -1.5)
+		(end 12 1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "4e0bd1b0-783a-4033-9175-f83195880406")
+	)
+	(fp_line
+		(start 12 1.5)
+		(end 6.5 1.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "Edge.Cuts")
+		(uuid "1233f2f4-41da-457b-90ca-e35f03febfbb")
+	)
+	(fp_circle
+		(center 0 0)
+		(end 0 12)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "315c2e87-4d91-4822-80ad-68d6b6cfd483")
+	)
+	(fp_curve
+		(pts
+			(xy 0 -10) (xy 0 -10) (xy 0 -10) (xy 0 -10)
+		)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "7d492da9-be87-4b97-a1d1-5a02bf4d38d5")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 -13.5 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "02d62335-0161-4c19-84dd-0fb460e7a77b")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" thru_hole circle
+		(at -5 -9)
+		(size 2 2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(thermal_bridge_angle 90)
+		(uuid "5e92cc65-6fde-40ad-b1e2-07e09180fdf4")
+	)
+	(pad "1" thru_hole circle
+		(at -5 9)
+		(size 2 2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(thermal_bridge_angle 90)
+		(uuid "8e01dbde-cbc6-4c0b-a972-ba9bfa57a971")
+	)
+	(pad "2" smd custom
+		(at 0 0)
+		(size 10 10)
+		(layers "F.Cu" "F.Mask")
+		(thermal_bridge_angle 90)
+		(options
+			(clearance outline)
+			(anchor circle)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(arc
+						(start 5 -7)
+						(mid -8.602325 0)
+						(end 5 7)
+					)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+		(uuid "dc1d7123-cbdb-4624-8190-b54a07ae5127")
+	)
+	(embedded_fonts no)
+)
