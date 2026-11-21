@@ -14,7 +14,7 @@
  *
  * Optional arguments (defaults match REQUIREMENTS.md):
  *     argv[1] R25   [ohm]   default 10000
- *     argv[2] B     [-]     default 3950
+ *     argv[2] B     [-]     default 3380
  *     argv[3] Tmin  [C]     default -65 (covers the -63.5 C storage limit)
  *     argv[4] Tmax  [C]     default 64 (storage limit is +63.5 C)
  *     argv[5] step  [C]     default 2
@@ -29,7 +29,7 @@
 int main(int argc, char **argv)
 {
 	double r25   = argc > 1 ? atof(argv[1]) : 10000.0;
-	double beta  = argc > 2 ? atof(argv[2]) : 3950.0;
+	double beta  = argc > 2 ? atof(argv[2]) : 3380.0;
 	double tmin  = argc > 3 ? atof(argv[3]) : -65.0;
 	double tmax  = argc > 4 ? atof(argv[4]) : 64.0;
 	double step  = argc > 5 ? atof(argv[5]) : 2.0;
