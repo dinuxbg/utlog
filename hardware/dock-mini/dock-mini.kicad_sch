@@ -2003,6 +2003,16 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "TODO: Add push button to cut off DOCK power (for programming usecase)"
+		(exclude_from_sim no)
+		(at 62.738 122.174 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "ad9cebbb-b48b-48fd-b9d5-174c575f2635")
+	)
 	(junction
 		(at 73.66 109.22)
 		(diameter 0)
