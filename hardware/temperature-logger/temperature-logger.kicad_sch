@@ -216,7 +216,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Connector_Generic:Conn_02x03_Odd_Even"
+		(symbol "Connector_Generic:Conn_01x01"
 			(pin_names
 				(offset 1.016)
 				(hide yes)
@@ -227,7 +227,7 @@
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "J"
-				(at 1.27 5.08 0)
+				(at 0 2.54 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -236,8 +236,8 @@
 					)
 				)
 			)
-			(property "Value" "Conn_02x03_Odd_Even"
-				(at 1.27 -5.08 0)
+			(property "Value" "Conn_01x01"
+				(at 0 -2.54 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -268,7 +268,7 @@
 					)
 				)
 			)
-			(property "Description" "Generic connector, double row, 02x03, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -290,7 +290,7 @@
 					)
 				)
 			)
-			(property "ki_fp_filters" "Connector*:*_2x??_*"
+			(property "ki_fp_filters" "Connector*:*_1x??_*"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -301,27 +301,16 @@
 					)
 				)
 			)
-			(symbol "Conn_02x03_Odd_Even_1_1"
+			(symbol "Conn_01x01_1_1"
 				(rectangle
-					(start -1.27 3.81)
-					(end 3.81 -3.81)
+					(start -1.27 1.27)
+					(end 1.27 -1.27)
 					(stroke
 						(width 0.254)
 						(type default)
 					)
 					(fill
 						(type background)
-					)
-				)
-				(rectangle
-					(start -1.27 2.667)
-					(end 0 2.413)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
 					)
 				)
 				(rectangle
@@ -335,52 +324,8 @@
 						(type none)
 					)
 				)
-				(rectangle
-					(start -1.27 -2.413)
-					(end 0 -2.667)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 3.81 2.667)
-					(end 2.54 2.413)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 3.81 0.127)
-					(end 2.54 -0.127)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(rectangle
-					(start 3.81 -2.413)
-					(end 2.54 -2.667)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
 				(pin passive line
-					(at -5.08 2.54 0)
+					(at -5.08 0 0)
 					(length 3.81)
 					(name "Pin_1"
 						(effects
@@ -390,96 +335,6 @@
 						)
 					)
 					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 7.62 2.54 180)
-					(length 3.81)
-					(name "Pin_2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -5.08 0 0)
-					(length 3.81)
-					(name "Pin_3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 7.62 0 180)
-					(length 3.81)
-					(name "Pin_4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at -5.08 -2.54 0)
-					(length 3.81)
-					(name "Pin_5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 7.62 -2.54 180)
-					(length 3.81)
-					(name "Pin_6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2494,10 +2349,6 @@
 		(color 0 0 0 0)
 		(uuid "f21c7901-ae95-4864-b59c-ec63eaa2c586")
 	)
-	(no_connect
-		(at 41.91 40.64)
-		(uuid "1f69fd77-e238-4ff2-a522-953d6b959bf2")
-	)
 	(wire
 		(pts
 			(xy 162.56 90.17) (xy 158.75 90.17)
@@ -2527,6 +2378,16 @@
 			(type default)
 		)
 		(uuid "098b6c1a-cbc7-45a9-90d5-44fb0e23b24b")
+	)
+	(wire
+		(pts
+			(xy 44.45 29.21) (xy 46.99 29.21)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0cee2f13-9943-4e2b-8df0-69e020aa1d07")
 	)
 	(wire
 		(pts
@@ -2580,6 +2441,16 @@
 	)
 	(wire
 		(pts
+			(xy 44.45 33.02) (xy 46.99 33.02)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2ff590fa-2a82-4490-b5a7-624ab1922b03")
+	)
+	(wire
+		(pts
 			(xy 63.5 81.28) (xy 63.5 82.55)
 		)
 		(stroke
@@ -2597,16 +2468,6 @@
 			(type default)
 		)
 		(uuid "4565e3ab-9cc2-4fb8-b852-601d20960853")
-	)
-	(wire
-		(pts
-			(xy 59.69 38.1) (xy 54.61 38.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "45780808-80d9-4086-9119-9b62aebf7633")
 	)
 	(wire
 		(pts
@@ -2660,36 +2521,6 @@
 	)
 	(wire
 		(pts
-			(xy 59.69 40.64) (xy 54.61 40.64)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5873743c-6a4c-4686-b1ad-e50907f3518e")
-	)
-	(wire
-		(pts
-			(xy 38.1 38.1) (xy 41.91 38.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "59d88e48-323c-4ca9-a023-9d00c4aa3fc9")
-	)
-	(wire
-		(pts
-			(xy 55.88 33.02) (xy 55.88 35.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5e095577-ef69-4158-8725-5270a74a3608")
-	)
-	(wire
-		(pts
 			(xy 119.38 85.09) (xy 123.19 85.09)
 		)
 		(stroke
@@ -2730,6 +2561,16 @@
 	)
 	(wire
 		(pts
+			(xy 44.45 21.59) (xy 46.99 21.59)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "73d98722-da7d-4c49-83a0-f474a190823f")
+	)
+	(wire
+		(pts
 			(xy 140.97 95.25) (xy 140.97 102.87)
 		)
 		(stroke
@@ -2740,6 +2581,16 @@
 	)
 	(wire
 		(pts
+			(xy 44.45 17.78) (xy 46.99 17.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7a6e52dd-82d0-4d6a-9e69-e4e1c443c233")
+	)
+	(wire
+		(pts
 			(xy 63.5 82.55) (xy 72.39 82.55)
 		)
 		(stroke
@@ -2747,16 +2598,6 @@
 			(type default)
 		)
 		(uuid "7b12713a-0b68-43d3-a66c-feedc1706678")
-	)
-	(wire
-		(pts
-			(xy 39.37 35.56) (xy 41.91 35.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7cb5a414-96ad-40a3-a257-1060cc142b89")
 	)
 	(wire
 		(pts
@@ -2830,23 +2671,13 @@
 	)
 	(wire
 		(pts
-			(xy 55.88 35.56) (xy 54.61 35.56)
+			(xy 44.45 25.4) (xy 46.99 25.4)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "8fab4a9b-64a9-4328-adab-0f70f4593367")
-	)
-	(wire
-		(pts
-			(xy 39.37 33.02) (xy 39.37 35.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "99dc4c51-6249-4835-b8f6-8aa99599bdfb")
+		(uuid "9483e5c2-ff59-4e2e-b1f1-36a623ef5c73")
 	)
 	(wire
 		(pts
@@ -3518,15 +3349,15 @@
 			)
 		)
 	)
-	(label "TL_RX"
-		(at 38.1 38.1 180)
+	(label "WKUP"
+		(at 46.99 44.45 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
 			(justify right bottom)
 		)
-		(uuid "0b9a0235-307a-4f2a-a788-714909898faf")
+		(uuid "0233dd08-b882-4a60-bc28-db9edaccfdc3")
 	)
 	(label "A_NTC"
 		(at 119.38 90.17 180)
@@ -3547,6 +3378,16 @@
 			(justify right bottom)
 		)
 		(uuid "40bf3092-f26e-487b-ab43-03ca2721370f")
+	)
+	(label "TL_RX"
+		(at 46.99 36.83 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "4921b199-386f-4d16-a68b-0a2e2d4fafe6")
 	)
 	(label "WKUP"
 		(at 119.38 85.09 180)
@@ -3598,15 +3439,15 @@
 		)
 		(uuid "8fc91980-8336-453c-ae3a-728dae9b56e8")
 	)
-	(label "WKUP"
-		(at 59.69 40.64 0)
+	(label "TL_TX_SWIO"
+		(at 46.99 40.64 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left bottom)
+			(justify right bottom)
 		)
-		(uuid "9ba8e4df-7406-46dc-82c7-b4f101ffcd98")
+		(uuid "93f895e3-66d4-43b4-826f-4b4f256c4fc1")
 	)
 	(label "NTC_PWR"
 		(at 69.85 69.85 0)
@@ -3617,16 +3458,6 @@
 			(justify left bottom)
 		)
 		(uuid "a01796a0-3930-4046-a3f8-b4a7bea01e0a")
-	)
-	(label "TL_TX_SWIO"
-		(at 59.69 38.1 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "a4407983-4cce-46c4-bd96-ca76d5243a1e")
 	)
 	(label "WKUP"
 		(at 167.64 46.99 0)
@@ -3660,7 +3491,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "0ac7838f-b0d1-425e-8541-253215df637a")
-		(property "Reference" "#PWR03"
+		(property "Reference" "#PWR08"
 			(at 100.33 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -3720,7 +3551,7 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR03")
+					(reference "#PWR08")
 					(unit 1)
 				)
 			)
@@ -3842,6 +3673,162 @@
 		)
 	)
 	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 44.45 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "11bf6e50-c4cd-4192-b6c4-31204c445658")
+		(property "Reference" "J8"
+			(at 54.102 44.45 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "WKUP"
+			(at 58.928 44.45 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 44.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 44.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 44.45 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0f79c4bb-19fa-43ec-88b5-2151a6042f1b")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J8")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 25.4 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "2491c074-15d6-40af-8dd6-9905f528640e")
+		(property "Reference" "J3"
+			(at 54.61 25.146 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "GND"
+			(at 58.674 25.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "bf1b838c-fabf-4a7e-8532-da10e37fcabb")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:GND")
 		(at 140.97 102.87 0)
 		(unit 1)
@@ -3853,7 +3840,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "34b9f90c-79a7-4a68-87f5-d66e2615e5c5")
-		(property "Reference" "#PWR05"
+		(property "Reference" "#PWR010"
 			(at 140.97 109.22 0)
 			(hide yes)
 			(show_name no)
@@ -3913,15 +3900,15 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR05")
+					(reference "#PWR010")
 					(unit 1)
 				)
 			)
 		)
 	)
 	(symbol
-		(lib_id "power:+3V0")
-		(at 39.37 33.02 0)
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 17.78 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -3929,31 +3916,31 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "47d37a75-d2b9-409d-929b-736f9d750ef7")
-		(property "Reference" "#PWR01"
-			(at 39.37 36.83 0)
-			(hide yes)
+		(uuid "405f31d8-c3f7-40e1-8e21-695dfdb2bc0b")
+		(property "Reference" "J1"
+			(at 54.61 17.526 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "+3V0"
-			(at 39.37 27.94 0)
+		(property "Value" "GND"
+			(at 58.674 17.78 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" ""
-			(at 39.37 33.02 0)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 17.78 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3964,7 +3951,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 39.37 33.02 0)
+			(at 52.07 17.78 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3974,8 +3961,8 @@
 				)
 			)
 		)
-		(property "Description" "Power symbol creates a global label with name \"+3V0\""
-			(at 39.37 33.02 0)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 17.78 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3986,12 +3973,169 @@
 			)
 		)
 		(pin "1"
-			(uuid "7378aafb-6818-4825-839e-caf067a68786")
+			(uuid "ea1be573-d4a9-428e-a2bb-d5a5f5fefaee")
 		)
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR01")
+					(reference "J1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 44.45 29.21 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "458c3333-b1e4-478d-8821-10cf107f9976")
+		(property "Reference" "#PWR05"
+			(at 38.1 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 40.64 29.2099 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 44.45 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 44.45 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 44.45 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "1bc700d1-a140-42cb-a3ae-17e22de4443e")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "#PWR05")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 21.59 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "479f6484-4dfb-45d6-9be6-9905e5eedd54")
+		(property "Reference" "J2"
+			(at 54.61 21.336 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "GND"
+			(at 58.674 21.59 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c8576703-26d6-4c00-ac51-66ac18bbb2ea")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J2")
 					(unit 1)
 				)
 			)
@@ -4102,6 +4246,84 @@
 		)
 	)
 	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 33.02 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "492cc643-7bbb-48a2-b236-8ae6b60dcf11")
+		(property "Reference" "J5"
+			(at 54.61 32.766 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "+3V"
+			(at 58.42 33.02 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "ac5fc178-828d-4b0c-80c2-7b2ec18f2b4d")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:GND")
 		(at 22.86 101.6 0)
 		(unit 1)
@@ -4113,7 +4335,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "526e1d6d-9594-4f52-9690-2ddda1830933")
-		(property "Reference" "#PWR07"
+		(property "Reference" "#PWR01"
 			(at 22.86 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -4173,7 +4395,7 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR07")
+					(reference "#PWR01")
 					(unit 1)
 				)
 			)
@@ -4278,98 +4500,6 @@
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
 					(reference "R1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector_Generic:Conn_02x03_Odd_Even")
-		(at 46.99 38.1 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp yes)
-		(fields_autoplaced yes)
-		(uuid "5e6c961f-47c9-49fc-be11-e1fe7610f32b")
-		(property "Reference" "J2"
-			(at 48.26 29.21 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "DOCK"
-			(at 48.26 31.75 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical_SMD"
-			(at 46.99 38.1 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 46.99 38.1 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Generic connector, double row, 02x03, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"
-			(at 46.99 38.1 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "f660f89c-adee-4b7c-b20b-fba6fc7262c2")
-		)
-		(pin "4"
-			(uuid "29bd4181-4eb3-4407-be4b-b4dd9d61042d")
-		)
-		(pin "5"
-			(uuid "33877401-73b1-49c0-a764-16c9ed2f9a5d")
-		)
-		(pin "6"
-			(uuid "30824956-c084-4659-8c0d-9f8d6c957bc4")
-		)
-		(pin "2"
-			(uuid "6f051938-b057-4ed8-b96f-75ef960877dd")
-		)
-		(pin "3"
-			(uuid "122411d3-93e0-464e-bfe2-6b14da33e0c9")
-		)
-		(instances
-			(project "temperature-logger"
-				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "J2")
 					(unit 1)
 				)
 			)
@@ -4811,6 +4941,164 @@
 	)
 	(symbol
 		(lib_id "power:+3V0")
+		(at 44.45 33.02 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "8547f129-b428-4bf2-b896-9d50a8ad7400")
+		(property "Reference" "#PWR06"
+			(at 48.26 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3V0"
+			(at 40.64 33.0199 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 44.45 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 44.45 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"+3V0\""
+			(at 44.45 33.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0bd99eeb-4452-4620-8b6b-06f03d37abe1")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "#PWR06")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 44.45 21.59 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "8a2a6d52-5690-4888-a23a-10d33a83aaf7")
+		(property "Reference" "#PWR03"
+			(at 38.1 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 40.64 21.5899 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 44.45 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 44.45 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 44.45 21.59 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "0b5662e9-354b-454d-a094-57eca5e036f1")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "#PWR03")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3V0")
 		(at 167.64 25.4 0)
 		(unit 1)
 		(body_style 1)
@@ -4821,7 +5109,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8eda5a32-a540-4ab3-8cee-2959fe56a473")
-		(property "Reference" "#PWR08"
+		(property "Reference" "#PWR011"
 			(at 167.64 29.21 0)
 			(hide yes)
 			(show_name no)
@@ -4881,7 +5169,7 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR08")
+					(reference "#PWR011")
 					(unit 1)
 				)
 			)
@@ -4997,6 +5285,85 @@
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
 					(reference "D1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 44.45 17.78 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "954da20e-f52d-40a8-89d0-37f5fa13da73")
+		(property "Reference" "#PWR02"
+			(at 38.1 17.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 40.64 17.7799 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 44.45 17.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 44.45 17.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 44.45 17.78 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "74d8690a-f96f-40ab-8a20-8c66143dbdac")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "#PWR02")
 					(unit 1)
 				)
 			)
@@ -5337,84 +5704,6 @@
 		)
 	)
 	(symbol
-		(lib_id "power:GND")
-		(at 55.88 33.02 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b15b8bfb-d977-4114-9172-a966b10f16db")
-		(property "Reference" "#PWR02"
-			(at 55.88 26.67 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 55.88 27.94 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 55.88 33.02 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 55.88 33.02 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 55.88 33.02 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "05c532a6-df50-475a-9cc5-30ed8814f669")
-		)
-		(instances
-			(project "temperature-logger"
-				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR02")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:C")
 		(at 119.38 36.83 0)
 		(unit 1)
@@ -5519,6 +5808,241 @@
 		)
 	)
 	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 40.64 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "b2669934-9367-4299-ab63-40204757ff40")
+		(property "Reference" "J7"
+			(at 54.61 40.64 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "TX"
+			(at 58.928 40.894 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 40.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 40.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 40.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f544980e-2208-4286-9444-6a15b3073510")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J7")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 44.45 25.4 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "c61f32dd-0bc2-4d6c-aecf-60f7a3081bd9")
+		(property "Reference" "#PWR04"
+			(at 38.1 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 40.64 25.3999 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" ""
+			(at 44.45 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 44.45 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 44.45 25.4 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "1a678f4d-e6e7-4b94-9eef-bc3a30e8b8bb")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "#PWR04")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 29.21 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "d10682e5-df82-4f4a-9104-0ec61e9aebdb")
+		(property "Reference" "J4"
+			(at 54.61 28.956 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "GND"
+			(at 58.674 29.21 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 29.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "6bd624a6-86d7-47e0-a9f8-1524b9c8a529")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:+3V0")
 		(at 100.33 26.67 0)
 		(unit 1)
@@ -5530,7 +6054,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "d584a8ee-c022-4555-8b7c-151089ad99b4")
-		(property "Reference" "#PWR04"
+		(property "Reference" "#PWR07"
 			(at 100.33 30.48 0)
 			(hide yes)
 			(show_name no)
@@ -5590,7 +6114,7 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR04")
+					(reference "#PWR07")
 					(unit 1)
 				)
 			)
@@ -5886,7 +6410,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "f4147890-1ada-455e-8fd7-fb2c48f51752")
-		(property "Reference" "#PWR06"
+		(property "Reference" "#PWR09"
 			(at 140.97 77.47 0)
 			(hide yes)
 			(show_name no)
@@ -5946,7 +6470,85 @@
 		(instances
 			(project "temperature-logger"
 				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
-					(reference "#PWR06")
+					(reference "#PWR09")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Connector_Generic:Conn_01x01")
+		(at 52.07 36.83 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "fc03a567-a756-467e-b733-e0025b0f2683")
+		(property "Reference" "J6"
+			(at 54.61 36.83 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "RX"
+			(at 58.928 36.83 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "pcb-edge:PCB Edge Pad 2.54mm"
+			(at 52.07 36.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 52.07 36.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, single row, 01x01, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 52.07 36.83 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "b0816a53-6a0f-4d08-8fab-fad1419ef96e")
+		)
+		(instances
+			(project "temperature-logger"
+				(path "/72a234ee-03cb-47f4-934e-61f23502c2a9"
+					(reference "J6")
 					(unit 1)
 				)
 			)
