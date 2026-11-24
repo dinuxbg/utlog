@@ -1,0 +1,92 @@
+(footprint "PCB Edge Pad 2.54mm - short"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at -4.75 0.25 0)
+		(unlocked yes)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "4375ec6f-bb3f-4316-a555-84002cfc5d31")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "PCB Edge Pad"
+		(at 9 -0.5 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "c3e4f667-f76d-405b-aef7-8946e7bd4baf")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0177d37f-73c4-42da-811a-01e91dff7825")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "536df0bb-45c6-4908-b9f5-712435fa6667")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(clearance 0)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -3 -1.27)
+		(end 3 1.27)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "276d12e8-af1d-4c28-9cb7-c388bc2030fb")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 8.75 1 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "c76320b5-9464-4102-8042-13f8866a1ba2")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" connect roundrect
+		(at 0 0)
+		(size 5 1.54)
+		(layers "F.Cu" "F.Mask")
+		(roundrect_rratio 0.15)
+		(clearance 0)
+		(uuid "4b4185d1-610a-4d56-8cb4-3d00eab63a39")
+	)
+	(embedded_fonts no)
+)

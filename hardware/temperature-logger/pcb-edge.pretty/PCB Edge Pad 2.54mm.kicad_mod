@@ -8,11 +8,23 @@
 		(unlocked yes)
 		(layer "F.SilkS")
 		(hide yes)
-		(uuid "3289a2c0-1338-4cae-a39e-beef9bf5e5fe")
+		(uuid "384d9c2f-8d23-4b01-82f0-d7e6fc6909aa")
 		(effects
 			(font
 				(size 1 1)
 				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "PCB Edge Pad"
+		(at 9 -0.5 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(uuid "fb6a0245-5f8d-4880-9511-da24caeec5eb")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
 			)
 		)
 	)
@@ -21,7 +33,7 @@
 		(unlocked yes)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "47800220-b546-42cb-88fa-3028e5a18190")
+		(uuid "9425cb25-f6c7-4919-93cb-9b477b4d945b")
 		(effects
 			(font
 				(size 1 1)
@@ -34,19 +46,7 @@
 		(unlocked yes)
 		(layer "F.Fab")
 		(hide yes)
-		(uuid "f9872555-3cdb-4946-936b-d666ef814f66")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-		)
-	)
-	(property "Value" "PCB Edge Pad"
-		(at 9 -0.5 0)
-		(unlocked yes)
-		(layer "F.Fab")
-		(uuid "b08e37d0-659f-4336-b408-86bd446832aa")
+		(uuid "8bf0f8c1-c6a8-4f88-86f3-454a18158859")
 		(effects
 			(font
 				(size 1 1)
@@ -58,21 +58,21 @@
 	(attr smd)
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_rect
-		(start -2.75 -1.27)
-		(end 2.75 1.27)
+		(start -3.75 -1.27)
+		(end 3.75 1.27)
 		(stroke
 			(width 0.1)
 			(type default)
 		)
 		(fill no)
 		(layer "F.CrtYd")
-		(uuid "bb80e856-0685-41de-8192-e17a6c7bf5b1")
+		(uuid "8da9188a-dc02-4762-8f8c-b6146d98a475")
 	)
 	(fp_text user "${REFERENCE}"
 		(at 8.75 1 0)
 		(unlocked yes)
 		(layer "F.Fab")
-		(uuid "64373cb7-7379-40bf-847d-03ab6793ba99")
+		(uuid "fdcf33bd-716a-4f21-911d-8fe37a263603")
 		(effects
 			(font
 				(size 1 1)
@@ -82,11 +82,11 @@
 	)
 	(pad "1" connect roundrect
 		(at 0 0)
-		(size 5 1.54)
+		(size 7 1.54)
 		(layers "F.Cu" "F.Mask")
 		(roundrect_rratio 0.15)
 		(clearance 0)
-		(uuid "88be57af-e3f9-46b7-b398-24e90a377ddb")
+		(uuid "cd38c9dd-145b-47d5-a9ab-0cbd87ebe913")
 	)
 	(embedded_fonts no)
 )
