@@ -14,3 +14,9 @@ flash layout and all other details.
 make          # build firmware (code is confined to the lower 4 KB of flash)
 make flash    # needs minichlink + attached board
 ```
+
+## Start Logging
+Use the host tool to reset the diary, record the starting timestamp, and set the logging interval:
+```
+./utlog-ctrl.py --port /dev/ttyACM0 --reset --set-time --interval 2
+``
