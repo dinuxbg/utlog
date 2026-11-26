@@ -218,29 +218,9 @@ static inline int lowpower_mode_enabled( void )
 // cross-count against SysTick is the available measurement.
 #define LSI_NOMINAL_HZ   128000u
 
-// Optional boot-time LSI calibration, DISABLED by default: when enabled,
-// the real LSI frequency (datasheet spread 100..150 kHz) is measured by
-// cross-counting AWU events against SysTick (lsi_measure_hz below) and
-// the AWU sleep windows are compensated for it; when disabled, the
-// nominal 128 kHz is assumed. Costs ~236 B of flash. Enable with
-// LSI_CALIBRATE=1 (funconfig.h or -DLSI_CALIBRATE=1 on the make line).
-#ifndef LSI_CALIBRATE
-#define LSI_CALIBRATE 0
-#endif
-
-// Elapsed SysTick ticks since t0. funSysTick32() is SysTick->CNT, a
-// free-running 32-bit DOWN-counter (cf. funSysTick64 in ch32fun.c), so
-// elapsed is (t0 - now) mod 2^32; plain unsigned subtraction is the
-// wrap-safe form. (now - t0) would be the negative wrap, i.e. garbage.
-static uint32_t systick_elapsed( uint32_t t0 )
-{
-	return t0 - funSysTick32();
-}
-
 static void standby_sleep_once( void );
 static void clock_restore_after_standby( void );
 
-#if LSI_CALIBRATE
 // The AWU counter only runs while in standby, so LSI cannot be measured
 // by polling it while awake. Instead: enter standby with a tiny AWU
 // window (prescaler off, AWUWR=LSI_CAL_AWUWR -> wake after 8 LSI cycles),
@@ -268,13 +248,13 @@ static uint32_t lsi_measure_hz( void )
 		if( !lowpower_mode_enabled() )
 			break; // host pulled PC1 low during calibration: bail out
 		// bailout if a wake did not happen within ~50 ms (AWU stuck)
-		if( systick_elapsed( t0 ) > 50u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
+		if( (uint32_t)(funSysTick32() - t0) > 50u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
 			break;
 	}
-	uint32_t dt_ticks = systick_elapsed( t0 );
+	uint32_t dt_ticks = funSysTick32() - t0;
 
-	// Keep AWUEN set: sleep_lowpower() relies on the AWU for the timed
-	// standby wake. Only restore the sleep-time prescaler/window.
+	PWR->AWUCSR &= ~PWR_AWUCSR_AWUEN;
+	// restore the sleep-time AWU prescaler (LSI/61440) clobbered above
 	PWR->AWUPSC = (PWR->AWUPSC & ~AWUPSC_MASK) | PWR_AWUPSC_61440;
 	PWR->AWUWR  = (PWR->AWUWR & ~AWUWR_MASK) | 63;
 
@@ -288,7 +268,6 @@ static uint32_t lsi_measure_hz( void )
 		return LSI_NOMINAL_HZ;
 	return lsi_hz;
 }
-#endif // LSI_CALIBRATE
 
 // AWU window register value for a desired window in seconds, given the
 // measured LSI frequency: window counts at LSI/61440, AWUWR+1 counts.
@@ -307,15 +286,9 @@ static void standby_init( void )
 {
 	RCC->APB1PCENR |= RCC_APB1Periph_PWR;
 
-	// Enable LSI and wait for it to stabilize, bounded to ~100 ms: a dead
-	// LSI must not hang the boot (SysTick @ HCLK/8, wrap-safe elapsed).
+	// Enable LSI and wait for it to stabilize
 	RCC->RSTSCKR |= RCC_LSION;
-	uint32_t lsi_t0 = funSysTick32();
-	while( (RCC->RSTSCKR & RCC_LSIRDY) == 0 )
-	{
-		if( systick_elapsed( lsi_t0 ) > 100u * (FUNCONF_SYSTEM_CORE_CLOCK / 8000u) )
-			break; // LSI failed to start: continue, AWU simply never fires
-	}
+	while( (RCC->RSTSCKR & RCC_LSIRDY) == 0 );
 
 	// AWU event on EXTI line 9, falling edge (the AWU pulses it)
 	EXTI->EVENR |= EXTI_Line9;
@@ -394,7 +367,6 @@ static void standby_sleep_once( void )
 	// PDDS + SLEEPDEEP, then WFE (ch32fun's __WFE sets WFE mode + SEV in
 	// PFIC->SCTLR around the wfi).
 	PWR->CTLR |= PWR_CTLR_PDDS;      // standby on power-down
-	PWR->AWUCSR |= PWR_AWUCSR_AWUEN; // timed wake; idempotent, guards against AWUEN being cleared
 	PFIC->SCTLR |= (1 << 2);         // SLEEPDEEP
 
 	EXTI->INTFR = EXTI_Line9 | EXTI_Line1; // clear pending before sleeping
@@ -821,14 +793,12 @@ int main()
 	RCC->APB2PCENR |= RCC_APB2Periph_USART1;
 	USART1->CTLR1 |= USART_CTLR1_RE;
 
-#if LSI_CALIBRATE
 	// Calibrate LSI against the calibrated HSI/PLL via short standby
 	// entries - but ONLY if the host is not holding PC1 low (WAKE
 	// asserted). If PC1 is low, skip calibration (we may not even enter
 	// standby) so the UART answers immediately after reset.
 	if( lowpower_mode_enabled() )
 		lsi_hz_measured = lsi_measure_hz();
-#endif
 
 	flash_unlock();
 	log_init();
