@@ -17,6 +17,10 @@ PREFIX?=riscv64-multilib-elf
 # Project-local linker script: code gets only the lower 4K of flash,
 # the upper 12K (0x08001000+) is the sample log (see utlog.ld)
 LINKER_SCRIPT:=utlog.ld
+# Pin CH32FUN before including ch32fun.mk: ch32fun.mk derives it lazily
+# from the last word of MAKEFILE_LIST, which would be the generated
+# $(TARGET).d once -include pulls it in and corrupt the -I paths.
+CH32FUN:=ch32fun/ch32fun
 include ch32fun/ch32fun/ch32fun.mk
 
 # NTC lookup table: built and generated on the host (not committed).
@@ -35,3 +39,15 @@ $(TARGET).elf : | ntc_table.h
 build : $(TARGET).bin
 clean : cv_clean
 	-$(RM) ntc_table.h tools/gen_ntc_table $(TARGET).d
+
+# Before flashing, ensure board is reset, so that
+# we attempt flashing during the 3-second window
+# with UART disabled.
+cv_flash: toggle_3v3
+
+toggle_3v3:
+	$(MINICHLINK)/minichlink -t
+	sleep 1
+	$(MINICHLINK)/minichlink -3
+
+.PHONY: toggle_3v3
