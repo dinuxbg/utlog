@@ -11,8 +11,8 @@ flash layout and all other details.
 ## Build & flash
 
 ```
-make          # build firmware (code is confined to the lower 4 KB of flash)
-make flash    # needs minichlink + attached board
+make             # build firmware
+make vb_flash    # needs minichlink + attached board
 ```
 
 ## Start Logging
