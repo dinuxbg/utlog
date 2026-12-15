@@ -4,7 +4,7 @@ TARGET:=main
 
 TARGET_MCU?=CH32V003
 # Firmware revision string, reported by the 'V' UART command
-FW_REVISION:="2026.11"
+FW_REVISION:="2026.12"
 EXTRA_CFLAGS+=-DFW_REVISION=\"$(FW_REVISION)\"
 # Auto-generated header dependencies: the compiler emits $(TARGET).d
 # during the .elf step (included below), so editing any header
